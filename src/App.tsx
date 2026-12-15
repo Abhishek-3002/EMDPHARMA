@@ -16,6 +16,7 @@ import {
 } from './components/auth/AuthScreens';
 import { CustomerPortal } from './components/customer/CustomerPortal';
 import { AdminPanel } from './components/admin/AdminPanel';
+import { PaymentCenter, PolicyCenter } from './components/public/LegalPaymentCenter';
 import { DEFAULT_SITE_CONTENT, t } from './lib/businessLogic';
 import {
   fetchAnnouncements,
@@ -48,6 +49,8 @@ const VALID_PUBLIC_PAGES: PublicPage[] = [
   'privacy',
   'terms',
   'returns',
+  'policies',
+  'payments',
   'customer-login',
   'admin-login',
 ];
@@ -487,6 +490,10 @@ function EmdPharmaShell() {
             currentUserId={user?.uid}
             profile={profile}
           />
+        ) : activePage === 'policies' ? (
+          <PolicyCenter />
+        ) : activePage === 'payments' ? (
+          <PaymentCenter />
         ) : (
           <PublicPages
             activePage={activePage}
