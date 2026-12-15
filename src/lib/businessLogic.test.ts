@@ -19,6 +19,7 @@ import {
   isAuthorizedAdminEmail,
   parseProductsCsv,
   resolveEffectiveProductPrice,
+  resolveFirebaseUserIdentity,
   sanitizeExternalUrl,
   STAFF_ROLE_PRESETS,
   t,
@@ -624,4 +625,43 @@ test('EMD STORE order code, WhatsApp summary, Support labels, and EMD PHARMA sup
   assert.match(BRAND_IMAGES.support, /support_emd_pharma_desk/);
   assert.doesNotMatch(BRAND_IMAGES.support, /support_b2b_partnership/);
 });
+
+test('resolveFirebaseUserIdentity resolves Google email from providerData, token identities, or additional profile when top-level user.email is null', () => {
+  // Case 1: Multiple-accounts-per-email mode where user.email is null & emailVerified is false, but Google providerData has email
+  const fromProvider = resolveFirebaseUserIdentity({
+    email: null,
+    emailVerified: false,
+    providerData: [{ providerId: 'google.com', email: 'EMDPHARMATEAM@GMAIL.COM' }],
+  });
+  assert.equal(fromProvider.email, 'EMDPHARMATEAM@GMAIL.COM');
+  assert.equal(fromProvider.emailVerified, true);
+  assert.equal(isAuthorizedAdminEmail(fromProvider.email), true);
+
+  // Case 2: Email only present inside ID token firebase.identities.email
+  const fromTokenIdentities = resolveFirebaseUserIdentity(
+    { email: null, emailVerified: false, providerData: [] },
+    {
+      firebase: {
+        sign_in_provider: 'google.com',
+        identities: { email: ['emdpharmateam@gmail.com'] },
+      },
+    }
+  );
+  assert.equal(fromTokenIdentities.email, 'emdpharmateam@gmail.com');
+  assert.equal(fromTokenIdentities.emailVerified, true);
+  assert.equal(isAuthorizedAdminEmail(fromTokenIdentities.email), true);
+
+  // Case 3: Unverified email/password user must remain emailVerified: false
+  const unverifiedPasswordUser = resolveFirebaseUserIdentity(
+    {
+      email: 'customer@pharmacy.com',
+      emailVerified: false,
+      providerData: [{ providerId: 'password', email: 'customer@pharmacy.com' }],
+    },
+    { email: 'customer@pharmacy.com', email_verified: false, firebase: { sign_in_provider: 'password' } }
+  );
+  assert.equal(unverifiedPasswordUser.email, 'customer@pharmacy.com');
+  assert.equal(unverifiedPasswordUser.emailVerified, false);
+});
+
 

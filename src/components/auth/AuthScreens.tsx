@@ -10,6 +10,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  Send,
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
@@ -40,9 +41,15 @@ export function AuthScreen({
 }: AuthScreenProps) {
   const {
     user,
+    resolvedEmail,
     isAdmin,
+    pendingEmailLinkUrl,
     signInWithGoogle,
     signInWithEmail,
+    sendEmailOtpLink,
+    completeEmailOtpLink,
+    sendSixDigitEmailOtp,
+    verifySixDigitEmailOtp,
     registerCustomerWithEmail,
     requestPasswordReset,
     logout,
@@ -50,31 +57,36 @@ export function AuthScreen({
     clearAuthError,
   } = useAuth();
 
-  const [tab, setTab] = useState<'login' | 'register' | 'reset'>('login');
+  const [tab, setTab] = useState<'otp' | 'login' | 'register' | 'reset'>('otp');
   const [name, setName] = useState('');
   const [email, setEmail] = useState(mode === 'admin' ? AUTHORIZED_ADMIN_EMAIL : '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [otpCodeSent, setOtpCodeSent] = useState(false);
+  const [otpVerifiedEmail, setOtpVerifiedEmail] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [resetFeedback, setResetFeedback] = useState<{ ok: boolean; message: string } | null>(
-    null
-  );
+  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
   const isAdminMode = mode === 'admin';
+  const activeSignedEmail = resolvedEmail || user?.email || '';
 
   useEffect(() => {
-    setTab('login');
+    setTab('otp');
     setEmail(mode === 'admin' ? AUTHORIZED_ADMIN_EMAIL : '');
     setPassword('');
     setShowPassword(false);
-    setResetFeedback(null);
+    setOtpCode('');
+    setOtpCodeSent(false);
+    setOtpVerifiedEmail(null);
+    setFeedback(null);
     clearAuthError();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
   const handleGoogle = async () => {
     setBusy(true);
-    setResetFeedback(null);
+    setFeedback(null);
     clearAuthError();
     const ok = await signInWithGoogle(mode);
     setBusy(false);
@@ -83,17 +95,66 @@ export function AuthScreen({
     }
   };
 
+  const handleCompletePendingLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setFeedback(null);
+    clearAuthError();
+    const res = await completeEmailOtpLink(email.trim());
+    setBusy(false);
+    setFeedback({ ok: res.ok, message: res.message });
+    if (res.ok && onAuthSuccess) {
+      onAuthSuccess(res.targetMode || mode);
+    }
+  };
+
+  const handleSendInstantOtpLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setFeedback(null);
+    clearAuthError();
+    const res = await sendEmailOtpLink(email.trim(), mode);
+    setBusy(false);
+    setFeedback(res);
+  };
+
+  const handleSendSixDigitOtp = async () => {
+    setBusy(true);
+    setFeedback(null);
+    clearAuthError();
+    setOtpVerifiedEmail(null);
+    const res = await sendSixDigitEmailOtp(email.trim(), mode);
+    setBusy(false);
+    setFeedback({ ok: res.ok, message: res.message });
+    if (res.ok) {
+      setOtpCodeSent(true);
+    }
+  };
+
+  const handleVerifySixDigitOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setFeedback(null);
+    clearAuthError();
+    const res = await verifySixDigitEmailOtp(email.trim(), otpCode, mode);
+    setBusy(false);
+    setFeedback({ ok: res.ok, message: res.message });
+    if (res.ok && res.verifiedEmail) {
+      setOtpVerifiedEmail(res.verifiedEmail);
+    }
+  };
+
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     clearAuthError();
-    setResetFeedback(null);
+    setFeedback(null);
     setBusy(true);
     try {
       if (tab === 'reset') {
         const res = await requestPasswordReset(
           isAdminMode ? email.trim() || AUTHORIZED_ADMIN_EMAIL : email
         );
-        setResetFeedback(res);
+        setFeedback(res);
       } else if (tab === 'register' && !isAdminMode) {
         const ok = await registerCustomerWithEmail(name, email, password);
         if (ok && onAuthSuccess) onAuthSuccess('customer');
@@ -138,8 +199,8 @@ export function AuthScreen({
               </h1>
               <p className="text-xs text-slate-500">
                 {isAdminMode
-                  ? 'Super Admin & authorized staff access only'
-                  : 'Open your pharmacy dashboard immediately after sign-in'}
+                  ? 'Google Sign-In, Email OTP, or Password access'
+                  : 'Sign in with Google, Email OTP, or Password'}
               </p>
             </div>
           </div>
@@ -149,7 +210,7 @@ export function AuthScreen({
         {isAdminMode && isAdmin && user && (
           <div className="p-4 rounded-lg bg-[#EAF7EE] border border-[#159447]/30 space-y-2.5">
             <p className="text-xs font-semibold text-[#0F1F2E]">
-              Signed in as authorized Admin ({user.email})
+              Signed in as authorized Admin ({activeSignedEmail || SUPPORT_EMAIL})
             </p>
             <button
               type="button"
@@ -164,7 +225,7 @@ export function AuthScreen({
         {isAdminMode && user && !isAdmin && (
           <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
             <p>
-              Currently signed in as customer <strong>{user.email}</strong>. Sign out or click <strong>Continue with Google</strong> below to pick <strong>{SUPPORT_EMAIL}</strong>.
+              Currently signed in as customer <strong>{activeSignedEmail || 'Customer Account'}</strong>. Sign out or click <strong>Continue with Google</strong> below to pick <strong>{SUPPORT_EMAIL}</strong>.
             </p>
             <button
               type="button"
@@ -180,21 +241,55 @@ export function AuthScreen({
           </div>
         )}
 
+        {/* Inline completion box if user opened an Email OTP Link on a new device/browser */}
+        {pendingEmailLinkUrl && (
+          <form
+            onSubmit={handleCompletePendingLink}
+            className="p-4 rounded-lg bg-[#EAF7EE] border border-[#159447]/40 space-y-3"
+          >
+            <div className="flex items-start gap-2 text-xs text-[#0F1F2E]">
+              <Mail className="w-4 h-4 text-[#159447] shrink-0 mt-0.5" />
+              <div>
+                <p className="font-bold">Complete Your Email OTP Sign-In</p>
+                <p className="text-slate-600 mt-0.5">
+                  Confirm the email address that received this sign-in link to finish logging in.
+                </p>
+              </div>
+            </div>
+            <input
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder={isAdminMode ? SUPPORT_EMAIL : 'your@email.com'}
+              className="w-full px-3.5 py-2 text-sm bg-white border border-[#159447]/40 rounded-lg focus:outline-none focus:border-[#159447]"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-2 px-4 text-sm font-semibold text-white bg-[#159447] hover:bg-[#107638] disabled:opacity-60 rounded-lg"
+            >
+              {busy ? 'Completing Sign-In...' : 'Verify Email & Sign In Now'}
+            </button>
+          </form>
+        )}
+
         {isAdminMode ? (
           <div className="p-3.5 rounded-lg bg-[#EEF5FC] border border-[#1769AA]/20 text-xs text-slate-700 flex items-start gap-2.5">
             <Lock className="w-4 h-4 text-[#1769AA] shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-[#0F1F2E]">Instant Google Sign-In for Admin</p>
+              <p className="font-semibold text-[#0F1F2E]">Admin Sign-In Options</p>
               <p className="mt-0.5 leading-relaxed">
-                Click the green button below and choose{' '}
+                Sign in with{' '}
                 <span className="font-mono font-semibold text-[#0F1F2E]">{SUPPORT_EMAIL}</span>{' '}
-                (or an active staff Google account). Works immediately with zero password setup.
+                (or an active staff account) using <strong>Google Sign-In</strong> or{' '}
+                <strong>Email OTP</strong> below.
               </p>
             </div>
           </div>
         ) : (
           <div className="p-3.5 rounded-lg bg-[#EAF7EE] border border-[#159447]/20 text-xs text-slate-700 leading-relaxed">
-            Sign in to access your Customer Dashboard right away — browse products, upload Drug Licence/GST, and raise Support tickets. Admin approval unlocks wholesale checkout, custom rates, GST invoices, and ledger access.
+            Sign in with Google, Email OTP, or Password to open your Customer Dashboard immediately — browse products, upload Drug Licence/GST, and raise Support tickets.
           </div>
         )}
 
@@ -208,21 +303,21 @@ export function AuthScreen({
           </div>
         )}
 
-        {resetFeedback && (
+        {feedback && (
           <div
             role="status"
-            className={`p-3.5 rounded-lg text-xs border flex items-start gap-2 ${
-              resetFeedback.ok
+            className={`p-3.5 rounded-lg text-xs border flex items-start gap-2 leading-relaxed ${
+              feedback.ok
                 ? 'bg-[#EAF7EE] border-[#159447]/30 text-[#0F1F2E]'
                 : 'bg-red-50 border-red-200 text-red-700'
             }`}
           >
-            {resetFeedback.ok ? (
+            {feedback.ok ? (
               <CheckCircle2 className="w-4 h-4 text-[#159447] shrink-0 mt-0.5" />
             ) : (
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             )}
-            <span>{resetFeedback.message}</span>
+            <span>{feedback.message}</span>
           </div>
         )}
 
@@ -243,7 +338,7 @@ export function AuthScreen({
 
         <div className="relative flex items-center">
           <div className="flex-1 border-t border-slate-200" />
-          <span className="px-3 text-xs text-slate-400">or email & password</span>
+          <span className="px-3 text-xs text-slate-400">or Email OTP / Password</span>
           <div className="flex-1 border-t border-slate-200" />
         </div>
 
@@ -252,15 +347,28 @@ export function AuthScreen({
           <button
             type="button"
             onClick={() => {
+              setTab('otp');
+              clearAuthError();
+              setFeedback(null);
+            }}
+            className={`flex-1 py-1.5 rounded-md transition-colors ${
+              tab === 'otp' ? 'bg-white text-[#159447] shadow-xs' : 'text-slate-600'
+            }`}
+          >
+            Email OTP
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               setTab('login');
               clearAuthError();
-              setResetFeedback(null);
+              setFeedback(null);
             }}
             className={`flex-1 py-1.5 rounded-md transition-colors ${
               tab === 'login' ? 'bg-white text-[#0F1F2E] shadow-xs' : 'text-slate-600'
             }`}
           >
-            Sign In
+            Password
           </button>
           {!isAdminMode && (
             <button
@@ -268,7 +376,7 @@ export function AuthScreen({
               onClick={() => {
                 setTab('register');
                 clearAuthError();
-                setResetFeedback(null);
+                setFeedback(null);
               }}
               className={`flex-1 py-1.5 rounded-md transition-colors ${
                 tab === 'register' ? 'bg-white text-[#0F1F2E] shadow-xs' : 'text-slate-600'
@@ -282,103 +390,194 @@ export function AuthScreen({
             onClick={() => {
               setTab('reset');
               clearAuthError();
-              setResetFeedback(null);
+              setFeedback(null);
             }}
             className={`flex-1 py-1.5 rounded-md transition-colors ${
               tab === 'reset' ? 'bg-white text-[#0F1F2E] shadow-xs' : 'text-slate-600'
             }`}
           >
-            Forgot Password
+            Reset
           </button>
         </div>
 
-        <form onSubmit={handleEmailSubmit} className="space-y-3.5">
-          {tab === 'register' && !isAdminMode && (
-            <div>
-              <label htmlFor="auth-name" className="block text-xs font-medium text-slate-700 mb-1">
-                Full Name / Pharmacy Contact
-              </label>
-              <input
-                id="auth-name"
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#159447]"
-                placeholder="Your full name"
-              />
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="auth-email" className="block text-xs font-medium text-slate-700 mb-1">
-              Email Address
-            </label>
-            <input
-              id="auth-email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#159447]"
-              placeholder={isAdminMode ? SUPPORT_EMAIL : 'pharmacy@example.com'}
-            />
-          </div>
-
-          {tab !== 'reset' && (
-            <div>
-              <label htmlFor="auth-password" className="block text-xs font-medium text-slate-700 mb-1">
-                Password
-              </label>
-              <div className="relative">
+        {tab === 'otp' ? (
+          <div className="space-y-4">
+            <form onSubmit={handleSendInstantOtpLink} className="space-y-3">
+              <div>
+                <label
+                  htmlFor="auth-otp-email"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  Email Address for OTP Login
+                </label>
                 <input
-                  id="auth-password"
-                  type={showPassword ? 'text' : 'password'}
+                  id="auth-otp-email"
+                  type="email"
                   required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3.5 py-2 pr-10 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#159447]"
-                  placeholder="Enter password"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setOtpVerifiedEmail(null);
+                  }}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#159447]"
+                  placeholder={isAdminMode ? SUPPORT_EMAIL : 'pharmacy@example.com'}
                 />
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12548A] disabled:opacity-60 rounded-lg transition-colors flex items-center justify-center gap-2"
+              >
+                <Send className="w-4 h-4 shrink-0" />
+                {busy ? 'Sending Email OTP Link...' : 'Send Instant Email OTP Link'}
+              </button>
+            </form>
+
+            {/* Secondary 6-Digit Email OTP Verification */}
+            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#0F1F2E]">6-Digit Email OTP Code</p>
                 <button
                   type="button"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                  disabled={busy}
+                  onClick={handleSendSixDigitOtp}
+                  className="text-xs font-semibold text-[#159447] hover:underline disabled:opacity-50"
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {otpCodeSent ? 'Resend 6-Digit Code' : 'Send 6-Digit Code'}
                 </button>
               </div>
-            </div>
-          )}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12548A] disabled:opacity-60 rounded-lg transition-colors flex items-center justify-center gap-2"
-          >
-            {tab === 'reset' ? (
-              <>
-                <KeyRound className="w-4 h-4" />
-                {busy ? 'Sending Reset Email...' : 'Send Password Reset Link'}
-              </>
-            ) : tab === 'register' ? (
-              busy ? 'Creating Account...' : 'Create Customer Account'
-            ) : busy ? (
-              'Signing In...'
-            ) : isAdminMode ? (
-              'Sign In to EMD DESK'
-            ) : (
-              'Sign In with Email'
+              {otpCodeSent && !otpVerifiedEmail && (
+                <form onSubmit={handleVerifySixDigitOtp} className="flex items-center gap-2">
+                  <input
+                    id="auth-otp-code"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    required
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                    placeholder="Enter 6-digit OTP"
+                    className="flex-1 px-3 py-2 text-sm tracking-widest font-mono border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-[#159447]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy || otpCode.length !== 6}
+                    className="px-3.5 py-2 text-xs font-semibold text-white bg-[#159447] hover:bg-[#107638] disabled:opacity-60 rounded-lg shrink-0"
+                  >
+                    Verify OTP
+                  </button>
+                </form>
+              )}
+
+              {otpVerifiedEmail ? (
+                <div className="text-xs text-[#159447] font-medium space-y-2">
+                  <p className="flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    Email ownership verified for <strong>{otpVerifiedEmail}</strong>.
+                  </p>
+                  <p className="text-slate-600 font-normal">
+                    Click <strong>Continue with Google</strong> or <strong>Send Instant Email OTP Link</strong> above to open your secured live database session.
+                  </p>
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  <strong>Instant Email OTP Link</strong> logs you directly into your live Firebase session without a password. 6-digit email codes require SMTP secrets configured on the server.
+                </p>
+              )}
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleEmailSubmit} className="space-y-3.5">
+            {tab === 'register' && !isAdminMode && (
+              <div>
+                <label htmlFor="auth-name" className="block text-xs font-medium text-slate-700 mb-1">
+                  Full Name / Pharmacy Contact
+                </label>
+                <input
+                  id="auth-name"
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#159447]"
+                  placeholder="Your full name"
+                />
+              </div>
             )}
-          </button>
-        </form>
+
+            <div>
+              <label htmlFor="auth-email" className="block text-xs font-medium text-slate-700 mb-1">
+                Email Address
+              </label>
+              <input
+                id="auth-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#159447]"
+                placeholder={isAdminMode ? SUPPORT_EMAIL : 'pharmacy@example.com'}
+              />
+            </div>
+
+            {tab !== 'reset' && (
+              <div>
+                <label htmlFor="auth-password" className="block text-xs font-medium text-slate-700 mb-1">
+                  Password
+                </label>
+                <div className="relative">
+                  <input
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full px-3.5 py-2 pr-10 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#159447]"
+                    placeholder="Enter password"
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#1769AA] hover:bg-[#12548A] disabled:opacity-60 rounded-lg transition-colors flex items-center justify-center gap-2"
+            >
+              {tab === 'reset' ? (
+                <>
+                  <KeyRound className="w-4 h-4" />
+                  {busy ? 'Sending Reset Email...' : 'Send Password Reset Link'}
+                </>
+              ) : tab === 'register' ? (
+                busy ? 'Creating Account...' : 'Create Customer Account'
+              ) : busy ? (
+                'Signing In...'
+              ) : isAdminMode ? (
+                'Sign In to EMD DESK'
+              ) : (
+                'Sign In with Email'
+              )}
+            </button>
+          </form>
+        )}
 
         <p className="text-[11px] text-slate-500 leading-relaxed">
           {isAdminMode
-            ? `Recommended: Use "Continue with Google" with ${SUPPORT_EMAIL}. Email/Password sign-in requires the Email/Password provider to be enabled in Firebase Console.`
-            : 'Google Sign-In works immediately. To use Email/Password or Password Reset, ensure the Email/Password provider is enabled in Firebase Console under Authentication → Sign-in method.'}
+            ? `Recommended: Use "Continue with Google" with ${SUPPORT_EMAIL} or "Email OTP". Email OTP Link requires Email link (passwordless sign-in) enabled in Firebase Console.`
+            : 'Google Sign-In works immediately. To use Email OTP Link or Password login, ensure Email/Password (and Email link) are enabled in Firebase Console under Authentication → Sign-in method.'}
         </p>
       </div>
     </main>

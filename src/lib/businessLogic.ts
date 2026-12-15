@@ -341,6 +341,79 @@ export function isAuthorizedAdminEmail(email?: string | null): boolean {
   return email.trim().toLowerCase() === AUTHORIZED_ADMIN_EMAIL;
 }
 
+export interface FirebaseUserIdentityLike {
+  email?: string | null;
+  emailVerified?: boolean | null;
+  providerData?: ReadonlyArray<{
+    providerId?: string | null;
+    email?: string | null;
+  }> | null;
+}
+
+export interface TokenClaimsLike {
+  email?: unknown;
+  email_verified?: unknown;
+  firebase?: {
+    sign_in_provider?: unknown;
+    identities?: {
+      email?: unknown;
+    };
+  };
+}
+
+/**
+ * Reliably resolves a signed-in Firebase user's email and email-verified status even
+ * when Firebase Auth "multiple accounts per email" leaves top-level user.email null
+ * and populates providerData / ID token firebase.identities.email instead.
+ */
+export function resolveFirebaseUserIdentity(
+  user: FirebaseUserIdentityLike | null | undefined,
+  tokenClaims?: TokenClaimsLike | null,
+  additionalProfileEmail?: string | null
+): { email: string; emailVerified: boolean } {
+  if (!user) return { email: '', emailVerified: false };
+
+  const claimEmail =
+    typeof tokenClaims?.email === 'string' ? tokenClaims.email.trim() : '';
+
+  const identityEmails = tokenClaims?.firebase?.identities?.email;
+  const firstIdentityEmail =
+    Array.isArray(identityEmails) && typeof identityEmails[0] === 'string'
+      ? identityEmails[0].trim()
+      : '';
+
+  const googleProviderEntry = user.providerData?.find(
+    (p) => p?.providerId === 'google.com' && typeof p.email === 'string' && p.email.trim().length > 0
+  );
+  const anyProviderEmail = user.providerData?.find(
+    (p) => typeof p?.email === 'string' && p.email.trim().length > 0
+  )?.email;
+
+  const resolvedEmail = (
+    (user.email || '').trim() ||
+    claimEmail ||
+    firstIdentityEmail ||
+    (googleProviderEntry?.email || '').trim() ||
+    (anyProviderEmail || '').trim() ||
+    (additionalProfileEmail || '').trim()
+  ).trim();
+
+  const isGoogleSignIn =
+    tokenClaims?.firebase?.sign_in_provider === 'google.com' ||
+    Boolean(user.providerData?.some((p) => p?.providerId === 'google.com'));
+
+  const isVerified = Boolean(
+    user.emailVerified ||
+      tokenClaims?.email_verified === true ||
+      (isGoogleSignIn && resolvedEmail.length > 0)
+  );
+
+  return {
+    email: resolvedEmail,
+    emailVerified: isVerified,
+  };
+}
+
 export function staffDocIdFromEmail(email: string): string {
   return email
     .trim()

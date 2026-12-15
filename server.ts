@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import type { Request, Response } from 'express';
 import nodemailer from 'nodemailer';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -95,6 +96,83 @@ function buildWhatsappLink(message: string, targetPhoneE164 = SUPPORT_WHATSAPP_E
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
+// ---------------------------------------------------------------------------
+// Secure Server-Side 6-Digit Email OTP Store (scrypt-hashed, rate-limited)
+// ---------------------------------------------------------------------------
+interface OtpRecord {
+  hashHex: string;
+  saltHex: string;
+  expiresAt: number;
+  lastSentAt: number;
+  attempts: number;
+  mode: 'admin' | 'customer';
+}
+
+const EMAIL_OTP_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 45 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+const otpStore = new Map<string, OtpRecord>();
+
+function pruneExpiredOtps(): void {
+  const now = Date.now();
+  for (const [k, rec] of otpStore.entries()) {
+    if (rec.expiresAt <= now) {
+      otpStore.delete(k);
+    }
+  }
+  if (otpStore.size > 500) {
+    const oldestKey = otpStore.keys().next().value;
+    if (oldestKey) otpStore.delete(oldestKey);
+  }
+}
+
+function hashOtpCode(code: string, saltHex: string): Buffer {
+  return crypto.scryptSync(code, saltHex, 32);
+}
+
+async function sendTransactionalEmail(
+  toEmail: string,
+  subject: string,
+  textBody: string
+): Promise<{ sent: boolean; message: string }> {
+  if (!isSmtpConfigured()) {
+    return {
+      sent: false,
+      message:
+        '6-digit Email OTP delivery requires SMTP_HOST, SMTP_USER, and SMTP_PASS in server secrets. You can use the 1-Click Passwordless Email Link or Continue with Google right away.',
+    };
+  }
+  try {
+    const port = Number(process.env.SMTP_PORT) || 587;
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port,
+      secure: port === 465,
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS,
+      },
+    });
+    await transporter.sendMail({
+      from: process.env.SMTP_FROM || process.env.SMTP_USER,
+      to: toEmail,
+      subject,
+      text: textBody,
+    });
+    return {
+      sent: true,
+      message: `A 6-digit verification code has been sent to ${toEmail}. It expires in 10 minutes.`,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'SMTP error';
+    return {
+      sent: false,
+      message: `Unable to send OTP email (${msg}). Please use the Passwordless Email Link or Continue with Google.`,
+    };
+  }
+}
+
 async function startServer(): Promise<void> {
   const app = express();
   app.disable('x-powered-by');
@@ -110,6 +188,141 @@ async function startServer(): Promise<void> {
       callNumber: SUPPORT_CALL,
       supportEmail: SUPPORT_EMAIL,
       deliveryZones: ['Bikaner', 'Nokha'],
+    });
+  });
+
+  app.get('/api/auth/otp/status', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      smtpConfigured: isSmtpConfigured(),
+    });
+  });
+
+  app.post('/api/auth/otp/send', async (req: Request, res: Response) => {
+    pruneExpiredOtps();
+    const rawEmail = sanitizeText(req.body?.email, 160).toLowerCase();
+    const mode = req.body?.mode === 'admin' ? 'admin' : 'customer';
+
+    if (!EMAIL_OTP_REGEX.test(rawEmail)) {
+      res.status(400).json({ ok: false, message: 'Please enter a valid email address.' });
+      return;
+    }
+
+    const key = `${mode}:${rawEmail}`;
+    const existing = otpStore.get(key);
+    const now = Date.now();
+    if (existing && now - existing.lastSentAt < OTP_RESEND_COOLDOWN_MS) {
+      const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - existing.lastSentAt)) / 1000);
+      res.status(429).json({
+        ok: false,
+        message: `Please wait ${waitSec} seconds before requesting another Email OTP.`,
+      });
+      return;
+    }
+
+    if (!isSmtpConfigured()) {
+      res.status(503).json({
+        ok: false,
+        smtpConfigured: false,
+        message:
+          'SMTP email server is not configured yet for 6-digit OTP delivery. Use "Send Instant Email Sign-In Link" (works via Firebase Auth) or "Continue with Google" right above.',
+      });
+      return;
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const saltHex = crypto.randomBytes(16).toString('hex');
+    const hashHex = hashOtpCode(code, saltHex).toString('hex');
+
+    const mailRes = await sendTransactionalEmail(
+      rawEmail,
+      `[EMD PHARMA] Your ${mode === 'admin' ? 'Admin' : 'Customer'} Login Verification OTP: ${code}`,
+      [
+        `Hello,`,
+        ``,
+        `Your EMD PHARMA (${mode === 'admin' ? 'EMD DESK Admin' : 'Wholesale Customer'}) one-time verification code is:`,
+        ``,
+        `    ${code}`,
+        ``,
+        `This code is valid for 10 minutes. Never share this OTP with anyone.`,
+        ``,
+        `EMD PHARMA — Emerald Medical Distributors, Bikaner & Nokha`,
+      ].join('\n')
+    );
+
+    if (!mailRes.sent) {
+      res.status(502).json({ ok: false, smtpConfigured: true, message: mailRes.message });
+      return;
+    }
+
+    otpStore.set(key, {
+      hashHex,
+      saltHex,
+      expiresAt: now + OTP_TTL_MS,
+      lastSentAt: now,
+      attempts: 0,
+      mode,
+    });
+
+    res.json({
+      ok: true,
+      smtpConfigured: true,
+      message: mailRes.message,
+    });
+  });
+
+  app.post('/api/auth/otp/verify', (req: Request, res: Response) => {
+    pruneExpiredOtps();
+    const rawEmail = sanitizeText(req.body?.email, 160).toLowerCase();
+    const rawCode = sanitizeText(req.body?.code, 12).replace(/[^0-9]/g, '');
+    const mode = req.body?.mode === 'admin' ? 'admin' : 'customer';
+
+    if (!EMAIL_OTP_REGEX.test(rawEmail) || rawCode.length !== 6) {
+      res.status(400).json({ ok: false, message: 'Enter your email and the 6-digit OTP code.' });
+      return;
+    }
+
+    const key = `${mode}:${rawEmail}`;
+    const record = otpStore.get(key);
+    if (!record || record.expiresAt <= Date.now()) {
+      otpStore.delete(key);
+      res.status(400).json({
+        ok: false,
+        message: 'OTP has expired or was not requested. Please request a fresh 6-digit OTP.',
+      });
+      return;
+    }
+
+    if (record.attempts >= OTP_MAX_ATTEMPTS) {
+      otpStore.delete(key);
+      res.status(429).json({
+        ok: false,
+        message: 'Maximum OTP verification attempts exceeded. Please request a new OTP.',
+      });
+      return;
+    }
+
+    const expectedBuf = Buffer.from(record.hashHex, 'hex');
+    const candidateBuf = hashOtpCode(rawCode, record.saltHex);
+    const matches =
+      expectedBuf.length === candidateBuf.length &&
+      crypto.timingSafeEqual(expectedBuf, candidateBuf);
+
+    if (!matches) {
+      record.attempts += 1;
+      otpStore.set(key, record);
+      res.status(401).json({
+        ok: false,
+        message: `Incorrect OTP code. ${Math.max(0, OTP_MAX_ATTEMPTS - record.attempts)} attempts remaining.`,
+      });
+      return;
+    }
+
+    otpStore.delete(key);
+    res.json({
+      ok: true,
+      verifiedEmail: rawEmail,
+      message: `Email OTP verified for ${rawEmail}.`,
     });
   });
 

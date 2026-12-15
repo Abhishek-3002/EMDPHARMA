@@ -92,6 +92,8 @@ function getInitialLanguage(): LanguageCode {
 function EmdPharmaShell() {
   const {
     user,
+    resolvedEmail,
+    resolvedEmailVerified,
     profile,
     staffAccount,
     authReady,
@@ -297,7 +299,7 @@ function EmdPharmaShell() {
     return (
       <AdminPanel
         adminUid={user.uid}
-        adminEmail={user.email || 'EMDPHARMATEAM@GMAIL.COM'}
+        adminEmail={resolvedEmail || user.email || 'EMDPHARMATEAM@GMAIL.COM'}
         isSuperAdmin={isSuperAdmin}
         staffAccount={staffAccount}
         siteContent={siteContent}
@@ -309,7 +311,7 @@ function EmdPharmaShell() {
 
   // 2. Render Customer Portal (with max 3s verification & immediate open dashboard for PENDING + APPROVED)
   if (portalView === 'customer' && user && !isAdmin) {
-    if (!user.emailVerified) {
+    if (!resolvedEmailVerified) {
       return (
         <div className="min-h-screen flex flex-col bg-white">
           <PublicHeader
@@ -322,12 +324,12 @@ function EmdPharmaShell() {
             onChangeLang={handleChangeLang}
           />
           <EmailVerificationGate
-            email={user.email || ''}
+            email={resolvedEmail || user.email || ''}
             onBackHome={() => navigatePublic('home')}
           />
           <FloatingHelpDrawer
             currentUserId={user.uid}
-            userEmail={user.email}
+            userEmail={resolvedEmail || user.email}
             userName={user.displayName}
             siteContent={siteContent}
           />
@@ -353,8 +355,11 @@ function EmdPharmaShell() {
 
     const effectiveProfile: UserProfile = profile || {
       uid: user.uid,
-      displayName: user.displayName || user.email?.split('@')[0] || 'Wholesale Customer',
-      email: user.email || '',
+      displayName:
+        user.displayName ||
+        (resolvedEmail || user.email || '').split('@')[0] ||
+        'Wholesale Customer',
+      email: resolvedEmail || user.email || '',
       photoURL: user.photoURL || '',
       role: 'customer',
       status: 'PENDING',
@@ -526,7 +531,7 @@ function EmdPharmaShell() {
       <FloatingHelpDrawer
         currentUserId={user?.uid}
         profile={profile}
-        userEmail={user?.email}
+        userEmail={resolvedEmail || user?.email}
         userName={user?.displayName}
         siteContent={siteContent}
       />
