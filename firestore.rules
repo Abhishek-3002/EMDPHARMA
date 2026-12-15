@@ -1209,6 +1209,34 @@ service cloud.firestore {
       allow delete: if isValidId(announcementId) && isAdminOrModule('notifications');
     }
 
+    // -------------------------------------------------------------------------
+    // EMD PHARMA Legal Policies — public read only for published documents.
+    // Policy revisions are immutable; customers can only create their own acceptance record.
+    // -------------------------------------------------------------------------
+    match /policies/{policyId} {
+      allow get, list: if (resource.data.isPublished == true) || isAdminOrModule('policies');
+      allow create, update: if isAdminOrModule('policies');
+      allow delete: if isOwnerAdmin();
+    }
+
+    match /policy_revisions/{revisionId} {
+      allow get, list: if isAdminOrModule('policies');
+      allow create: if isAdminOrModule('policies')
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /policy_acceptances/{acceptanceId} {
+      allow get, list: if isAdminOrModule('policies')
+        || (isEmailVerified() && existing().userId == request.auth.uid);
+      allow create: if isEmailVerified()
+        && incoming().userId == request.auth.uid
+        && incoming().accepted == true
+        && incoming().acceptedAt == request.time
+        && incoming().policyId == 'terms';
+      allow update, delete: if false;
+    }
+
     match /site_content/{docId} {
       allow get: if isValidId(docId);
       allow list: if false;
