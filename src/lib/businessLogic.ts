@@ -219,6 +219,7 @@ export const STAFF_ROLE_PRESETS: Record<StaffRole, AdminModule[]> = {
     'invoices',
     'notifications',
     'cms',
+    'policies',
     'analytics',
     'staff',
     'logs',
