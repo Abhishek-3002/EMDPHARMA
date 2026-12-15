@@ -17,9 +17,11 @@ import {
   exportProductsToCsv,
   generateEnquiryCode,
   isAuthorizedAdminEmail,
+  isGuestStoreOrder,
   parseProductsCsv,
   resolveEffectiveProductPrice,
   resolveFirebaseUserIdentity,
+  sanitizeCategorySlug,
   sanitizeExternalUrl,
   STAFF_ROLE_PRESETS,
   t,
@@ -663,5 +665,29 @@ test('resolveFirebaseUserIdentity resolves Google email from providerData, token
   assert.equal(unverifiedPasswordUser.email, 'customer@pharmacy.com');
   assert.equal(unverifiedPasswordUser.emailVerified, false);
 });
+
+test('sanitizeCategorySlug always produces Firestore-valid ^[a-z0-9-]+$ slugs for English, Hindi, and symbol names', () => {
+  const firestoreSlugRegex = /^[a-z0-9-]+$/;
+  assert.equal(sanitizeCategorySlug('Tablets & Capsules'), 'tablets-capsules');
+  assert.match(sanitizeCategorySlug('Tablets & Capsules'), firestoreSlugRegex);
+
+  // Hindi/Devanagari category name must never contain underscores or empty string
+  const hindiSlug = sanitizeCategorySlug('टेबलेट्स और कैप्सूल');
+  assert.ok(hindiSlug.length >= 1);
+  assert.match(hindiSlug, firestoreSlugRegex);
+  assert.equal(hindiSlug.includes('_'), false);
+
+  // Symbol-only name must produce valid fallback slug
+  const symSlug = sanitizeCategorySlug('*** ###');
+  assert.match(symSlug, firestoreSlugRegex);
+});
+
+test('isGuestStoreOrder identifies guest EMD STORE orders vs registered customer accounts', () => {
+  assert.equal(isGuestStoreOrder('EMD_STORE_GUEST'), true);
+  assert.equal(isGuestStoreOrder(''), true);
+  assert.equal(isGuestStoreOrder(null), true);
+  assert.equal(isGuestStoreOrder('uid_abc12345'), false);
+});
+
 
 

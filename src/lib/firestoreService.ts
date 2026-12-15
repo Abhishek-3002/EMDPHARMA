@@ -22,14 +22,16 @@ import {
   toIsoString,
 } from './firebase';
 import {
+  AUTHORIZED_ADMIN_EMAIL,
   calculateGstInvoiceTotals,
   computeComplaintSlaDeadlines,
   DEFAULT_SITE_CONTENT,
   generateEnquiryCode,
   generateTicketId,
   getSlaConfigFromSiteContent,
+  isGuestStoreOrder,
+  sanitizeCategorySlug,
   sanitizeExternalUrl,
-  slugify,
   staffDocIdFromEmail,
   SUPPORT_WHATSAPP_E164,
 } from './businessLogic';
@@ -111,11 +113,12 @@ export async function logAdminAction(
 ): Promise<void> {
   const logId = randomDocId('log');
   const path = `admin_logs/${logId}`;
+  const safeEmail = clamp(adminEmail, 160);
   try {
     await setDoc(doc(db, 'admin_logs', logId), {
-      adminEmail: clamp(adminEmail, 160),
-      action: clamp(action, 120),
-      targetCollection: clamp(targetCollection, 60),
+      adminEmail: safeEmail.length >= 3 ? safeEmail : AUTHORIZED_ADMIN_EMAIL,
+      action: clamp(action, 120) || 'ADMIN_ACTION',
+      targetCollection: clamp(targetCollection, 60) || 'system',
       targetId: clamp(targetId, 128).replace(/[^a-zA-Z0-9_-]/g, '_') || 'doc',
       details: clamp(details, 1000),
       createdAt: serverTimestamp(),
@@ -341,16 +344,33 @@ export async function fetchCategories(includeInactive = false): Promise<Category
   }
 }
 
+export const STANDARD_PHARMA_CATEGORIES: Array<{
+  name: string;
+  description: string;
+  displayOrder: number;
+}> = [
+  { name: 'Tablets & Capsules', description: 'Prescription & OTC oral solid dosage formulations', displayOrder: 1 },
+  { name: 'Syrups & Suspensions', description: 'Pediatric and adult oral liquids, tonics & dry syrups', displayOrder: 2 },
+  { name: 'Injections & IV Fluids', description: 'Hospital injectables, vials, ampoules & infusion fluids', displayOrder: 3 },
+  { name: 'Ointments, Creams & Drops', description: 'Topical dermatology creams, eye/ear/nasal drops', displayOrder: 4 },
+  { name: 'Surgical & Medical Devices', description: 'Syringes, gloves, bandages, glucometers & hospital disposables', displayOrder: 5 },
+  { name: 'Ayurvedic, OTC & Wellness', description: 'Immunity, nutrition, ORS, vitamins & general pharmacy OTC range', displayOrder: 6 },
+];
+
 export async function createCategory(
   input: { name: string; description: string; displayOrder: number; isActive: boolean },
   adminEmail: string
 ): Promise<Category> {
-  const slug = slugify(input.name) || randomDocId('cat').toLowerCase();
-  const id = slug.replace(/[^a-zA-Z0-9_-]/g, '-');
+  const cleanName = clamp(input.name, 100);
+  if (!cleanName) {
+    throw new Error('Please enter a category name.');
+  }
+  const slug = sanitizeCategorySlug(cleanName);
+  const id = randomDocId('cat');
   const path = `categories/${id}`;
   try {
     await setDoc(doc(db, 'categories', id), {
-      name: clamp(input.name, 100),
+      name: cleanName,
       slug,
       description: clamp(input.description, 400),
       displayOrder: Number(input.displayOrder) || 0,
@@ -358,10 +378,10 @@ export async function createCategory(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    await logAdminAction(adminEmail, 'CREATE_CATEGORY', 'categories', id, `Created category ${input.name}`);
+    await logAdminAction(adminEmail, 'CREATE_CATEGORY', 'categories', id, `Created category ${cleanName}`);
     return {
       id,
-      name: clamp(input.name, 100),
+      name: cleanName,
       slug,
       description: clamp(input.description, 400),
       displayOrder: Number(input.displayOrder) || 0,
@@ -374,6 +394,28 @@ export async function createCategory(
   }
 }
 
+export async function seedStandardPharmaCategories(
+  existingCategories: Category[],
+  adminEmail: string
+): Promise<Category[]> {
+  const existingLower = new Set(existingCategories.map((c) => c.name.trim().toLowerCase()));
+  const created: Category[] = [];
+  for (const preset of STANDARD_PHARMA_CATEGORIES) {
+    if (existingLower.has(preset.name.toLowerCase())) continue;
+    const cat = await createCategory(
+      {
+        name: preset.name,
+        description: preset.description,
+        displayOrder: preset.displayOrder,
+        isActive: true,
+      },
+      adminEmail
+    );
+    created.push(cat);
+  }
+  return created;
+}
+
 export async function updateCategory(
   id: string,
   input: { name: string; description: string; displayOrder: number; isActive: boolean },
@@ -381,16 +423,17 @@ export async function updateCategory(
 ): Promise<void> {
   const path = `categories/${id}`;
   try {
-    const slug = slugify(input.name) || id;
+    const cleanName = clamp(input.name, 100);
+    const slug = sanitizeCategorySlug(cleanName, id);
     await updateDoc(doc(db, 'categories', id), {
-      name: clamp(input.name, 100),
+      name: cleanName,
       slug,
       description: clamp(input.description, 400),
       displayOrder: Number(input.displayOrder) || 0,
       isActive: Boolean(input.isActive),
       updatedAt: serverTimestamp(),
     });
-    await logAdminAction(adminEmail, 'UPDATE_CATEGORY', 'categories', id, `Updated category ${input.name}`);
+    await logAdminAction(adminEmail, 'UPDATE_CATEGORY', 'categories', id, `Updated category ${cleanName}`);
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1258,10 +1301,45 @@ export async function updateCustomerProfile(
       | 'gstCertificateUrl'
       | 'deletionRequested'
     >
-  >
+  >,
+  fallbackIdentity?: { email?: string; displayName?: string; photoURL?: string }
 ): Promise<void> {
   const path = `users/${uid}`;
+  const userRef = doc(db, 'users', uid);
   try {
+    const existing = await getDoc(userRef);
+    if (!existing.exists()) {
+      const safeEmail = clamp(fallbackIdentity?.email, 160) || `${uid}@customer.emdpharma.local`;
+      const safeDisplayName =
+        clamp(updates.displayName || fallbackIdentity?.displayName || updates.ownerName, 120) ||
+        safeEmail.split('@')[0] ||
+        'Wholesale Customer';
+      await setDoc(userRef, {
+        uid,
+        displayName: safeDisplayName,
+        email: safeEmail,
+        photoURL: clamp(fallbackIdentity?.photoURL, 500),
+        role: 'customer',
+        status: 'PENDING',
+        pharmacyName: clamp(updates.pharmacyName, 160),
+        ownerName: clamp(updates.ownerName || safeDisplayName, 120),
+        phone: clamp(updates.phone, 24),
+        city: clamp(updates.city, 80),
+        address: clamp(updates.address, 400),
+        drugLicenceNumber: clamp(updates.drugLicenceNumber, 80),
+        gstNumber: clamp(updates.gstNumber, 40),
+        businessType: clamp(updates.businessType, 60),
+        drugLicenceDocUrl: sanitizeExternalUrl(clamp(updates.drugLicenceDocUrl, 600)),
+        gstCertificateUrl: sanitizeExternalUrl(clamp(updates.gstCertificateUrl, 600)),
+        creditLimit: 0,
+        deletionRequested: Boolean(updates.deletionRequested ?? false),
+        adminNote: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+
     const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
     if (updates.displayName !== undefined) payload.displayName = clamp(updates.displayName, 120) || 'Customer';
     if (updates.pharmacyName !== undefined) payload.pharmacyName = clamp(updates.pharmacyName, 160);
@@ -1280,7 +1358,51 @@ export async function updateCustomerProfile(
     }
     if (updates.deletionRequested !== undefined) payload.deletionRequested = Boolean(updates.deletionRequested);
 
+    await updateDoc(userRef, payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function adminUpdateCustomerDetails(
+  uid: string,
+  updates: Partial<
+    Pick<
+      UserProfile,
+      | 'displayName'
+      | 'pharmacyName'
+      | 'ownerName'
+      | 'phone'
+      | 'city'
+      | 'address'
+      | 'drugLicenceNumber'
+      | 'gstNumber'
+      | 'businessType'
+    >
+  >,
+  adminEmail: string
+): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (updates.displayName !== undefined) payload.displayName = clamp(updates.displayName, 120) || 'Customer';
+    if (updates.pharmacyName !== undefined) payload.pharmacyName = clamp(updates.pharmacyName, 160);
+    if (updates.ownerName !== undefined) payload.ownerName = clamp(updates.ownerName, 120);
+    if (updates.phone !== undefined) payload.phone = clamp(updates.phone, 24);
+    if (updates.city !== undefined) payload.city = clamp(updates.city, 80);
+    if (updates.address !== undefined) payload.address = clamp(updates.address, 400);
+    if (updates.drugLicenceNumber !== undefined) payload.drugLicenceNumber = clamp(updates.drugLicenceNumber, 80);
+    if (updates.gstNumber !== undefined) payload.gstNumber = clamp(updates.gstNumber, 40);
+    if (updates.businessType !== undefined) payload.businessType = clamp(updates.businessType, 60);
+
     await updateDoc(doc(db, 'users', uid), payload);
+    await logAdminAction(
+      adminEmail,
+      'UPDATE_CUSTOMER_DETAILS',
+      'users',
+      uid,
+      `Updated customer profile details (${updates.pharmacyName || updates.displayName || uid}).`
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
   }
@@ -1732,17 +1854,19 @@ export async function generateGstInvoiceFromOrder(
     updatedAt: serverTimestamp(),
   });
 
-  await adminCreateLedgerEntry(
-    {
-      customerId: order.customerId,
-      entryDate: invoiceDate,
-      referenceNo: invoiceNumber,
-      description: `GST Tax Invoice (${order.enquiryCode})`,
-      entryType: 'DEBIT',
-      amount: calc.grandTotal,
-    },
-    adminEmail
-  );
+  if (!isGuestStoreOrder(order.customerId)) {
+    await adminCreateLedgerEntry(
+      {
+        customerId: order.customerId,
+        entryDate: invoiceDate,
+        referenceNo: invoiceNumber,
+        description: `GST Tax Invoice (${order.enquiryCode})`,
+        entryType: 'DEBIT',
+        amount: calc.grandTotal,
+      },
+      adminEmail
+    );
+  }
 
   return { invoiceId, invoiceNumber, totalAmount: calc.grandTotal };
 }
@@ -2569,12 +2693,14 @@ export async function adminCreateInvoice(
       updatedAt: serverTimestamp(),
     };
     await setDoc(doc(db, 'invoices', id), payload);
-    await createCustomerNotification({
-      targetUserId: input.customerId,
-      type: 'INVOICE_UPLOADED',
-      title: `${input.isCreditNote ? 'GST Credit Note' : 'GST Invoice'} ${input.invoiceNumber} Available`,
-      message: `A verified ${input.isCreditNote ? 'credit note' : 'GST tax invoice'} (${input.invoiceNumber}) dated ${input.invoiceDate} is available in your portal.`,
-    });
+    if (!isGuestStoreOrder(input.customerId)) {
+      await createCustomerNotification({
+        targetUserId: input.customerId,
+        type: 'INVOICE_UPLOADED',
+        title: `${input.isCreditNote ? 'GST Credit Note' : 'GST Invoice'} ${input.invoiceNumber} Available`,
+        message: `A verified ${input.isCreditNote ? 'credit note' : 'GST tax invoice'} (${input.invoiceNumber}) dated ${input.invoiceDate} is available in your portal.`,
+      });
+    }
     await logAdminAction(
       adminEmail,
       input.isCreditNote ? 'CREATE_CREDIT_NOTE' : 'CREATE_GST_INVOICE',

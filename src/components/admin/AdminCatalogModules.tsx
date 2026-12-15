@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Copy,
   Download,
   Eye,
   EyeOff,
+  FolderPlus,
   History,
   Pencil,
   Plus,
+  Sparkles,
   Tag,
   Trash2,
   Upload,
@@ -27,6 +29,7 @@ import {
   deleteCustomerSpecialPrice,
   deleteProduct,
   duplicateProduct,
+  seedStandardPharmaCategories,
   updateCategory,
   updateProduct,
   uploadFileToStorage,
@@ -92,6 +95,68 @@ export function AdminProductsManager({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
+
+  // Inline quick category creation inside Product Form
+  const [showQuickCat, setShowQuickCat] = useState(false);
+  const [quickCatName, setQuickCatName] = useState('');
+  const [quickCatDesc, setQuickCatDesc] = useState('');
+  const [quickCatBusy, setQuickCatBusy] = useState(false);
+
+  // Keep categoryId synchronized when categories load or change
+  useEffect(() => {
+    if (categories.length > 0 && !form.categoryId) {
+      setForm((prev) => ({ ...prev, categoryId: categories[0].id }));
+    }
+  }, [categories, form.categoryId]);
+
+  const handleQuickCreateCategory = async () => {
+    const trimmed = quickCatName.trim();
+    if (!trimmed) {
+      onToast('Error: Please enter a category name first.');
+      return;
+    }
+    setQuickCatBusy(true);
+    try {
+      const created = await createCategory(
+        {
+          name: trimmed,
+          description: quickCatDesc.trim(),
+          displayOrder: categories.length + 1,
+          isActive: true,
+        },
+        adminEmail
+      );
+      await onRefresh();
+      setForm((prev) => ({ ...prev, categoryId: created.id }));
+      setQuickCatName('');
+      setQuickCatDesc('');
+      setShowQuickCat(false);
+      setErrors((prev) => ({ ...prev, categoryId: '' }));
+      onToast(`Created category "${created.name}" and selected it.`);
+    } catch (err) {
+      onToast(`Error creating category: ${err instanceof Error ? err.message : 'Please try again.'}`);
+    } finally {
+      setQuickCatBusy(false);
+    }
+  };
+
+  const handleSeedCategories = async () => {
+    setQuickCatBusy(true);
+    try {
+      const added = await seedStandardPharmaCategories(categories, adminEmail);
+      await onRefresh();
+      if (added.length > 0) {
+        setForm((prev) => ({ ...prev, categoryId: prev.categoryId || added[0].id }));
+        onToast(`Added ${added.length} standard pharmaceutical categories.`);
+      } else {
+        onToast('All standard pharmaceutical categories already exist.');
+      }
+    } catch (err) {
+      onToast(`Error loading categories: ${err instanceof Error ? err.message : 'Please try again.'}`);
+    } finally {
+      setQuickCatBusy(false);
+    }
+  };
 
   // Bulk Edit state
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -222,6 +287,8 @@ export function AdminProductsManager({
       }
       resetForm();
       await onRefresh();
+    } catch (err) {
+      onToast(`Error saving product: ${err instanceof Error ? err.message : 'Please check all fields and try again.'}`);
     } finally {
       setBusy(false);
     }
@@ -287,6 +354,8 @@ export function AdminProductsManager({
       setBulkWholesaleDeltaPct('');
       await onRefresh();
       onToast(`Bulk updated ${updated} products and recorded immutable price history.`);
+    } catch (err) {
+      onToast(`Error during bulk update: ${err instanceof Error ? err.message : 'Please try again.'}`);
     } finally {
       setBulkBusy(false);
     }
@@ -316,8 +385,74 @@ export function AdminProductsManager({
         </div>
 
         {categories.length === 0 && (
-          <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
-            Create at least one Product Category first before adding products.
+          <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-amber-900">
+              <p className="font-bold">No product categories created yet.</p>
+              <p className="text-amber-800 mt-0.5">
+                Load 6 ready-made pharma categories in 1 click or add your own custom category below.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={quickCatBusy}
+                onClick={() => void handleSeedCategories()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#159447] hover:bg-[#107638] disabled:opacity-60 rounded-lg"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {quickCatBusy ? 'Creating...' : 'Load 6 Standard Pharma Categories'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowQuickCat(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-white border border-amber-300 hover:bg-amber-100/40 rounded-lg"
+              >
+                <FolderPlus className="w-3.5 h-3.5" />
+                Create Custom Category
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showQuickCat && (
+          <div className="p-4 rounded-xl bg-[#EEF5FC]/70 border border-[#1769AA]/25 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-[#0F1F2E] flex items-center gap-1.5">
+                <FolderPlus className="w-4 h-4 text-[#1769AA]" />
+                Quick Create Product Category
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowQuickCat(false)}
+                className="text-xs font-medium text-slate-600 hover:underline"
+              >
+                Close
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <input
+                type="text"
+                value={quickCatName}
+                onChange={(e) => setQuickCatName(e.target.value)}
+                placeholder="Category name (e.g., Tablets & Capsules, Syrups)"
+                className="md:col-span-5 px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+              />
+              <input
+                type="text"
+                value={quickCatDesc}
+                onChange={(e) => setQuickCatDesc(e.target.value)}
+                placeholder="Short description (optional)"
+                className="md:col-span-5 px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+              />
+              <button
+                type="button"
+                disabled={quickCatBusy}
+                onClick={() => void handleQuickCreateCategory()}
+                className="md:col-span-2 px-3 py-2 text-xs font-semibold text-white bg-[#159447] hover:bg-[#107638] disabled:opacity-60 rounded-lg"
+              >
+                {quickCatBusy ? 'Creating...' : 'Create & Select'}
+              </button>
+            </div>
           </div>
         )}
 
@@ -356,7 +491,16 @@ export function AdminProductsManager({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Category *</label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-medium text-slate-700">Category *</label>
+                <button
+                  type="button"
+                  onClick={() => setShowQuickCat((v) => !v)}
+                  className="text-[11px] font-semibold text-[#159447] hover:underline"
+                >
+                  + New Category
+                </button>
+              </div>
               <select
                 value={form.categoryId}
                 onChange={(e) => setForm({ ...form, categoryId: e.target.value })}
@@ -572,10 +716,10 @@ export function AdminProductsManager({
               </label>
               <div className="flex gap-2">
                 <input
-                  type="url"
+                  type="text"
                   value={form.imageUrl}
                   onChange={(e) => setForm({ ...form, imageUrl: e.target.value })}
-                  placeholder="https://... (or upload image)"
+                  placeholder="https://... or /assets/... (or upload image)"
                   className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg"
                 />
                 <label className="px-3 py-2 text-xs font-semibold text-[#1769AA] bg-[#EEF5FC] rounded-lg cursor-pointer whitespace-nowrap">
@@ -779,15 +923,19 @@ export function AdminProductsManager({
                           type="button"
                           title={p.isPublished ? 'Hide product' : 'Publish product'}
                           onClick={async () => {
-                            await updateProduct(
-                              p.id,
-                              { ...p, isPublished: !p.isPublished },
-                              adminEmail,
-                              p,
-                              p.isPublished ? 'Deactivated product' : 'Published product'
-                            );
-                            await onRefresh();
-                            onToast(p.isPublished ? `Hidden "${p.name}".` : `Published "${p.name}".`);
+                            try {
+                              await updateProduct(
+                                p.id,
+                                { ...p, isPublished: !p.isPublished },
+                                adminEmail,
+                                p,
+                                p.isPublished ? 'Deactivated product' : 'Published product'
+                              );
+                              await onRefresh();
+                              onToast(p.isPublished ? `Hidden "${p.name}".` : `Published "${p.name}".`);
+                            } catch (err) {
+                              onToast(`Error updating visibility: ${err instanceof Error ? err.message : 'Try again.'}`);
+                            }
                           }}
                           className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg inline-flex"
                         >
@@ -797,9 +945,13 @@ export function AdminProductsManager({
                           type="button"
                           title="Duplicate product"
                           onClick={async () => {
-                            await duplicateProduct(p, adminEmail);
-                            await onRefresh();
-                            onToast(`Duplicated "${p.name}" as draft.`);
+                            try {
+                              await duplicateProduct(p, adminEmail);
+                              await onRefresh();
+                              onToast(`Duplicated "${p.name}" as draft.`);
+                            } catch (err) {
+                              onToast(`Error duplicating product: ${err instanceof Error ? err.message : 'Try again.'}`);
+                            }
                           }}
                           className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg inline-flex"
                         >
@@ -845,9 +997,13 @@ export function AdminProductsManager({
                           type="button"
                           title="Delete product"
                           onClick={async () => {
-                            await deleteProduct(p.id, p.name, adminEmail);
-                            await onRefresh();
-                            onToast(`Deleted "${p.name}".`);
+                            try {
+                              await deleteProduct(p.id, p.name, adminEmail);
+                              await onRefresh();
+                              onToast(`Deleted "${p.name}".`);
+                            } catch (err) {
+                              onToast(`Error deleting product: ${err instanceof Error ? err.message : 'Try again.'}`);
+                            }
                           }}
                           className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg inline-flex"
                         >
@@ -1106,73 +1262,156 @@ export function AdminCategoriesManager({
   const [displayOrder, setDisplayOrder] = useState(0);
   const [isActive, setIsActive] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [catError, setCatError] = useState<string | null>(null);
+
+  const resetCategoryForm = () => {
+    setEditingId(null);
+    setName('');
+    setDescription('');
+    setDisplayOrder(0);
+    setIsActive(true);
+    setCatError(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    setCatError(null);
+    if (!name.trim()) {
+      setCatError('Please enter a category name.');
+      return;
+    }
     setBusy(true);
     try {
       if (editingId) {
         await updateCategory(editingId, { name, description, displayOrder, isActive }, adminEmail);
-        onToast(`Updated category "${name}".`);
+        onToast(`Updated category "${name.trim()}".`);
       } else {
         await createCategory({ name, description, displayOrder, isActive }, adminEmail);
-        onToast(`Created category "${name}".`);
+        onToast(`Created category "${name.trim()}".`);
       }
-      setEditingId(null);
-      setName('');
-      setDescription('');
-      setDisplayOrder(0);
-      setIsActive(true);
+      resetCategoryForm();
       await onRefresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save category. Please try again.';
+      setCatError(msg);
+      onToast(`Error: ${msg}`);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleSeedDefaults = async () => {
+    setSeeding(true);
+    setCatError(null);
+    try {
+      const added = await seedStandardPharmaCategories(categories, adminEmail);
+      await onRefresh();
+      if (added.length > 0) {
+        onToast(`Added ${added.length} standard pharmaceutical categories.`);
+      } else {
+        onToast('All standard pharmaceutical categories already exist.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to load standard categories.';
+      setCatError(msg);
+      onToast(`Error: ${msg}`);
+    } finally {
+      setSeeding(false);
     }
   };
 
   return (
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-        <h2 className="text-base font-bold text-[#0F1F2E]">
-          {editingId ? 'Edit Product Category' : 'Add Product Category'}
-        </h2>
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-4">
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Category name (e.g., Tablets & Capsules)"
-            className="md:col-span-4 px-3 py-2 text-sm border border-slate-300 rounded-lg"
-          />
-          <input
-            type="text"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Short category description"
-            className="md:col-span-5 px-3 py-2 text-sm border border-slate-300 rounded-lg"
-          />
-          <input
-            type="number"
-            value={displayOrder}
-            onChange={(e) => setDisplayOrder(Number(e.target.value) || 0)}
-            placeholder="Order"
-            className="md:col-span-1 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
-          />
-          <button
-            type="submit"
-            disabled={busy}
-            className="md:col-span-2 px-4 py-2 text-sm font-semibold text-white bg-[#159447] rounded-lg"
-          >
-            {busy ? 'Saving...' : editingId ? 'Update' : 'Add'}
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[#0F1F2E]">
+              {editingId ? 'Edit Product Category' : 'Add Product Category'}
+            </h2>
+            <p className="text-xs text-slate-500">
+              Categories appear in the EMD STORE filter bar and inside the Product Management form.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetCategoryForm}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg"
+              >
+                Cancel Edit
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={seeding}
+              onClick={() => void handleSeedDefaults()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-[#159447] bg-[#EAF7EE] hover:bg-[#d8f1e0] disabled:opacity-60 rounded-lg"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {seeding ? 'Loading...' : 'Load 6 Standard Pharma Categories'}
+            </button>
+          </div>
+        </div>
+
+        {catError && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 font-medium">
+            {catError}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Category name (e.g., Tablets & Capsules)"
+              className="md:col-span-4 px-3 py-2 text-sm border border-slate-300 rounded-lg"
+            />
+            <input
+              type="text"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Short category description"
+              className="md:col-span-5 px-3 py-2 text-sm border border-slate-300 rounded-lg"
+            />
+            <input
+              type="number"
+              value={displayOrder}
+              onChange={(e) => setDisplayOrder(Number(e.target.value) || 0)}
+              placeholder="Order"
+              aria-label="Display order"
+              className="md:col-span-1 px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg"
+            />
+            <button
+              type="submit"
+              disabled={busy}
+              className="md:col-span-2 px-4 py-2 text-sm font-semibold text-white bg-[#159447] hover:bg-[#107638] disabled:opacity-60 rounded-lg"
+            >
+              {busy ? 'Saving...' : editingId ? 'Update' : 'Add Category'}
+            </button>
+          </div>
+          <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(e) => setIsActive(e.target.checked)}
+              className="rounded border-slate-300"
+            />
+            Active (visible on EMD STORE and Public Catalogue)
+          </label>
         </form>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
         <h3 className="text-base font-bold text-[#0F1F2E]">Categories ({categories.length})</h3>
         {categories.length === 0 ? (
-          <p className="text-sm text-slate-500">No categories created yet.</p>
+          <p className="text-sm text-slate-500">
+            No categories created yet. Use the form above or click &ldquo;Load 6 Standard Pharma Categories&rdquo;.
+          </p>
         ) : (
           <div className="divide-y divide-slate-100">
             {categories.map((c) => (
@@ -1181,12 +1420,12 @@ export function AdminCategoriesManager({
                   <p className="text-sm font-bold text-[#0F1F2E]">
                     {c.name}{' '}
                     <span className="text-xs font-normal text-slate-500">
-                      ({c.slug}) {!c.isActive && '· Inactive'}
+                      · Order #{c.displayOrder} · {c.isActive ? 'Active' : 'Inactive'}
                     </span>
                   </p>
-                  <p className="text-xs text-slate-600">{c.description}</p>
+                  {c.description && <p className="text-xs text-slate-600 mt-0.5">{c.description}</p>}
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-3 shrink-0">
                   <button
                     type="button"
                     onClick={() => {
@@ -1195,6 +1434,7 @@ export function AdminCategoriesManager({
                       setDescription(c.description);
                       setDisplayOrder(c.displayOrder);
                       setIsActive(c.isActive);
+                      setCatError(null);
                     }}
                     className="text-xs font-semibold text-[#1769AA] hover:underline"
                   >
@@ -1203,9 +1443,13 @@ export function AdminCategoriesManager({
                   <button
                     type="button"
                     onClick={async () => {
-                      await deleteCategory(c.id, adminEmail);
-                      await onRefresh();
-                      onToast(`Deleted category "${c.name}".`);
+                      try {
+                        await deleteCategory(c.id, adminEmail);
+                        await onRefresh();
+                        onToast(`Deleted category "${c.name}".`);
+                      } catch (err) {
+                        onToast(`Error deleting category: ${err instanceof Error ? err.message : 'Try again.'}`);
+                      }
                     }}
                     className="text-xs font-semibold text-red-700 hover:underline"
                   >
@@ -1308,6 +1552,11 @@ export function AdminImportExportManager({
       setCsvText('');
       await onRefresh();
       onToast(`Imported ${importedCount} products.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Import failed.';
+      logs.unshift(`Error: ${msg}`);
+      setImportLog(logs);
+      onToast(`Error importing CSV: ${msg}`);
     } finally {
       setImporting(false);
     }

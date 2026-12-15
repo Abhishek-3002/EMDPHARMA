@@ -398,8 +398,15 @@ export function CustomerPortal({
     e.preventDefault();
     setSavingProfile(true);
     try {
-      await updateCustomerProfile(profile.uid, profileForm);
-      showToast('Pharmacy profile details saved successfully.');
+      await updateCustomerProfile(profile.uid, profileForm, {
+        email: profile.email,
+        displayName: profile.displayName,
+        photoURL: profile.photoURL,
+      });
+      showToast('Pharmacy profile details saved successfully and synced to EMD PHARMA Admin.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save profile details. Please try again.';
+      showToast(`Error saving profile: ${msg}`);
     } finally {
       setSavingProfile(false);
     }
@@ -409,11 +416,16 @@ export function CustomerPortal({
     setUploadingDoc(type);
     try {
       const uploaded = await uploadFileToStorage('documents', file);
+      const identity = {
+        email: profile.email,
+        displayName: profile.displayName,
+        photoURL: profile.photoURL,
+      };
       if (type === 'dl') {
-        await updateCustomerProfile(profile.uid, { drugLicenceDocUrl: uploaded.url });
+        await updateCustomerProfile(profile.uid, { drugLicenceDocUrl: uploaded.url }, identity);
         showToast('Drug Licence copy uploaded for Admin verification.');
       } else {
-        await updateCustomerProfile(profile.uid, { gstCertificateUrl: uploaded.url });
+        await updateCustomerProfile(profile.uid, { gstCertificateUrl: uploaded.url }, identity);
         showToast('GST Certificate uploaded for Admin verification.');
       }
     } catch {

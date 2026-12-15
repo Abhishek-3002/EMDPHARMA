@@ -470,6 +470,28 @@ export function slugify(input: string): string {
     .slice(0, 100);
 }
 
+/**
+ * Produces a Firestore-rule-compliant category slug strictly matching ^[a-z0-9-]+$
+ * even for Hindi/Devanagari or symbol-only category names.
+ */
+export function sanitizeCategorySlug(input: string, fallbackSeed = ''): string {
+  const base = slugify(input);
+  if (base && /^[a-z0-9-]+$/.test(base)) {
+    return base;
+  }
+  const seed = slugify(fallbackSeed);
+  if (seed && /^[a-z0-9-]+$/.test(seed)) {
+    return seed;
+  }
+  const rand = Math.random().toString(36).replace(/[^a-z0-9]/g, '').slice(0, 6) || '1';
+  return `cat-${Date.now().toString(36)}-${rand}`.slice(0, 100);
+}
+
+export function isGuestStoreOrder(customerId?: string | null): boolean {
+  const id = (customerId || '').trim();
+  return !id || id === 'EMD_STORE_GUEST';
+}
+
 export function generateTicketId(date = new Date()): string {
   const y = date.getFullYear().toString().slice(-2);
   const m = String(date.getMonth() + 1).padStart(2, '0');

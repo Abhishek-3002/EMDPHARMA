@@ -169,9 +169,13 @@ export function AdminConnectEnquiriesManager({
                   defaultValue={enq.status}
                   onChange={async (e) => {
                     const nextStatus = e.target.value as ConnectEnquiryStatus;
-                    await adminUpdateConnectEnquiry(enq.id, nextStatus, currentNote, adminEmail);
-                    await onRefresh();
-                    onToast(`Updated enquiry for ${enq.pharmacyName} to ${nextStatus}.`);
+                    try {
+                      await adminUpdateConnectEnquiry(enq.id, nextStatus, currentNote, adminEmail);
+                      await onRefresh();
+                      onToast(`Updated enquiry for ${enq.pharmacyName} to ${nextStatus}.`);
+                    } catch (err) {
+                      onToast(`Error updating enquiry: ${err instanceof Error ? err.message : 'Try again.'}`);
+                    }
                   }}
                   className="md:col-span-3 px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
                 >
@@ -186,9 +190,13 @@ export function AdminConnectEnquiriesManager({
                 <button
                   type="button"
                   onClick={async () => {
-                    await adminUpdateConnectEnquiry(enq.id, enq.status, currentNote, adminEmail);
-                    await onRefresh();
-                    onToast('Internal note saved.');
+                    try {
+                      await adminUpdateConnectEnquiry(enq.id, enq.status, currentNote, adminEmail);
+                      await onRefresh();
+                      onToast('Internal note saved.');
+                    } catch (err) {
+                      onToast(`Error saving note: ${err instanceof Error ? err.message : 'Try again.'}`);
+                    }
                   }}
                   className="md:col-span-2 px-3 py-2 text-xs font-semibold text-white bg-[#1769AA] rounded-lg"
                 >
@@ -341,7 +349,10 @@ export function AdminOrderEnquiriesManager({
                     </span>
                   )}
                   <a
-                    href={buildWhatsAppSupportUrl(buildOrderWhatsappMsg(ord, status))}
+                    href={buildWhatsAppSupportUrl(
+                      buildOrderWhatsappMsg(ord, status),
+                      ord.customerPhone || siteContent.whatsappNumber || SUPPORT_WHATSAPP
+                    )}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#159447] bg-[#EAF7EE] rounded-lg"
@@ -424,6 +435,8 @@ export function AdminOrderEnquiriesManager({
                       });
                       await onRefresh();
                       onToast(`Updated order ${ord.enquiryCode} to ${status.replace(/_/g, ' ')}.`);
+                    } catch (err) {
+                      onToast(`Error updating order: ${err instanceof Error ? err.message : 'Try again.'}`);
                     } finally {
                       setBusyOrderId(null);
                     }

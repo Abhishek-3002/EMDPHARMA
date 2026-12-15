@@ -180,8 +180,9 @@ async function ensureCustomerProfileDocument(
   email: string,
   emailVerified: boolean
 ): Promise<void> {
-  if (isAuthorizedAdminEmail(email)) return;
-  if (!emailVerified) return;
+  const effectiveEmail = (email || firebaseUser.email || '').trim();
+  if (isAuthorizedAdminEmail(effectiveEmail)) return;
+  if (!emailVerified || !effectiveEmail) return;
 
   const userRef = doc(db, 'users', firebaseUser.uid);
   try {
@@ -189,8 +190,8 @@ async function ensureCustomerProfileDocument(
     if (!existing.exists()) {
       await setDoc(userRef, {
         uid: firebaseUser.uid,
-        displayName: (firebaseUser.displayName || email.split('@')[0] || 'Wholesale Customer').slice(0, 120),
-        email: email.slice(0, 160),
+        displayName: (firebaseUser.displayName || effectiveEmail.split('@')[0] || 'Wholesale Customer').slice(0, 120),
+        email: effectiveEmail.slice(0, 160),
         photoURL: (firebaseUser.photoURL || '').slice(0, 500),
         role: 'customer',
         status: 'PENDING',
@@ -211,8 +212,8 @@ async function ensureCustomerProfileDocument(
         updatedAt: serverTimestamp(),
       });
     }
-  } catch {
-    // Non-blocking: fallback profile keeps customer dashboard accessible
+  } catch (err) {
+    console.warn('[EMD Auth] Customer profile auto-create deferred:', err);
   }
 }
 

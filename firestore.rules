@@ -754,7 +754,12 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdminOrModule('customers') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'creditLimit', 'specialDiscountEnabled', 'specialDiscountPercent', 'deletionRequested', 'updatedAt']))
+          (isAdminOrModule('customers') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'pharmacyName', 'ownerName', 'phone', 'city', 'address',
+            'drugLicenceNumber', 'gstNumber', 'businessType',
+            'status', 'adminNote', 'creditLimit', 'specialDiscountEnabled',
+            'specialDiscountPercent', 'deletionRequested', 'updatedAt'
+          ]))
           || (
             isOwner(userId)
             && existing().status != 'BLOCKED'
@@ -1150,7 +1155,7 @@ service cloud.firestore {
         && isValidInvoice(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/users/$(incoming().customerId));
+        && (exists(/databases/$(database)/documents/users/$(incoming().customerId)) || incoming().customerId == 'EMD_STORE_GUEST');
       allow update: if isValidId(invoiceId)
         && isValidInvoice(incoming())
         && isAdminOrModule('invoices')
