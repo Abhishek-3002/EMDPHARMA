@@ -1,0 +1,518 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered wholesale customer account with admin approval workflow and KYC documents.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["customer"] },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "BLOCKED"] },
+        "pharmacyName": { "type": "string", "maxLength": 160 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 400 },
+        "drugLicenceNumber": { "type": "string", "maxLength": 80 },
+        "gstNumber": { "type": "string", "maxLength": 40 },
+        "businessType": { "type": "string", "maxLength": 60 },
+        "drugLicenceDocUrl": { "type": "string", "maxLength": 600 },
+        "gstCertificateUrl": { "type": "string", "maxLength": 600 },
+        "creditLimit": { "type": "number" },
+        "deletionRequested": { "type": "boolean" },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "status", "deletionRequested", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Pharmaceutical product category managed by Admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-z0-9\\-]+$" },
+        "description": { "type": "string", "maxLength": 400 },
+        "displayOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "slug", "description", "displayOrder", "isActive", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Verified pharmaceutical wholesale product catalogue record with dynamic pricing and GST.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "brand": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "manufacturer": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "composition": { "type": "string", "maxLength": 300 },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "packSize": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "imageUrl": { "type": "string", "maxLength": 600 },
+        "availabilityStatus": { "type": "string", "enum": ["AVAILABLE", "LIMITED", "ON_REQUEST", "UNAVAILABLE"] },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "barcode": { "type": "string", "maxLength": 64 },
+        "hsnCode": { "type": "string", "maxLength": 20 },
+        "mrp": { "type": "number" },
+        "purchasePrice": { "type": "number" },
+        "wholesalePrice": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "minOrderQty": { "type": "number" },
+        "stockQty": { "type": "number" },
+        "batchDetails": { "type": "string", "maxLength": 200 },
+        "expiryDate": { "type": "string", "maxLength": 20 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "brand", "manufacturer", "composition", "categoryId", "categoryName", "packSize", "description", "imageUrl", "availabilityStatus", "sku", "batchDetails", "isPublished", "createdAt", "updatedAt"]
+    },
+    "CustomerSpecialPrice": {
+      "title": "CustomerSpecialPrice",
+      "description": "Customer-specific negotiated wholesale price for a product.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerLabel": { "type": "string", "maxLength": 160 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "specialPrice": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "updatedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "productId", "specialPrice", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "PriceHistoryEntry": {
+      "title": "PriceHistoryEntry",
+      "description": "Immutable log of product pricing changes made by Admin.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "oldMrp": { "type": "number" },
+        "newMrp": { "type": "number" },
+        "oldPurchasePrice": { "type": "number" },
+        "newPurchasePrice": { "type": "number" },
+        "oldWholesalePrice": { "type": "number" },
+        "newWholesalePrice": { "type": "number" },
+        "oldDiscountPercent": { "type": "number" },
+        "newDiscountPercent": { "type": "number" },
+        "changedBy": { "type": "string", "maxLength": 160 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "changedBy", "createdAt"]
+    },
+    "InventoryBatch": {
+      "title": "InventoryBatch",
+      "description": "Batch-wise warehouse inventory record keeping each batch and expiry strictly separate.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "sku": { "type": "string", "maxLength": 64 },
+        "batchNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "expiryDate": { "type": "string", "maxLength": 20 },
+        "quantity": { "type": "number" },
+        "damagedQty": { "type": "number" },
+        "returnedQty": { "type": "number" },
+        "purchaseRate": { "type": "number" },
+        "mrp": { "type": "number" },
+        "supplierName": { "type": "string", "maxLength": 160 },
+        "warehouseLocation": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "productName", "batchNumber", "quantity", "createdAt", "updatedAt"]
+    },
+    "SupplierRecord": {
+      "title": "SupplierRecord",
+      "description": "Pharmaceutical manufacturer or C&F supplier master record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 160 },
+        "gstNumber": { "type": "string", "maxLength": 40 },
+        "city": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 400 },
+        "openingBalance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "createdAt", "updatedAt"]
+    },
+    "PurchaseRecord": {
+      "title": "PurchaseRecord",
+      "description": "Stock inward purchase bill record.",
+      "type": "object",
+      "properties": {
+        "supplierId": { "type": "string", "maxLength": 128 },
+        "supplierName": { "type": "string", "maxLength": 160 },
+        "billNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "billDate": { "type": "string", "maxLength": 20 },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 160 },
+        "batchNumber": { "type": "string", "maxLength": 80 },
+        "expiryDate": { "type": "string", "maxLength": 20 },
+        "quantity": { "type": "number" },
+        "purchaseRate": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PARTIAL", "PAID"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["supplierName", "billNumber", "billDate", "totalAmount", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "Operating expense entry for real net profit reporting.",
+      "type": "object",
+      "properties": {
+        "expenseDate": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 400 },
+        "amount": { "type": "number" },
+        "paymentMode": { "type": "string", "maxLength": 40 },
+        "referenceNo": { "type": "string", "maxLength": 80 },
+        "recordedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["expenseDate", "category", "amount", "recordedBy", "createdAt"]
+    },
+    "ReturnRequestRecord": {
+      "title": "ReturnRequestRecord",
+      "description": "Customer wholesale return or expiry claim linked to an order.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128 },
+        "enquiryCode": { "type": "string", "maxLength": 40 },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 160 },
+        "reason": { "type": "string", "maxLength": 1000 },
+        "itemsSummary": { "type": "string", "maxLength": 1000 },
+        "refundAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "PROCESSED"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "customerId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "StaffAccount": {
+      "title": "StaffAccount",
+      "description": "Role-based staff member permissions managed exclusively by the Super Admin.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["OWNER", "MANAGER", "SALES_STAFF", "INVENTORY_MANAGER", "BILLING_STAFF", "DELIVERY_STAFF", "SUPPORT_STAFF"] },
+        "allowedModules": { "type": "array" },
+        "isActive": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "allowedModules", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ConnectEnquiry": {
+      "title": "ConnectEnquiry",
+      "description": "Pharmacy wholesale partnership inquiry submitted via Connect EMD.",
+      "type": "object",
+      "properties": {
+        "pharmacyName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "ownerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "mobile": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "fullAddress": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "drugLicenceNumber": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "gstNumber": { "type": "string", "maxLength": 40 },
+        "businessType": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "message": { "type": "string", "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["NEW", "CONTACTED", "IN_PROGRESS", "COMPLETED", "REJECTED"] },
+        "internalNotes": { "type": "string", "maxLength": 1000 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pharmacyName", "ownerName", "mobile", "email", "city", "fullAddress", "drugLicenceNumber", "gstNumber", "businessType", "message", "status", "internalNotes", "userId", "createdAt", "updatedAt"]
+    },
+    "OrderEnquiry": {
+      "title": "OrderEnquiry",
+      "description": "Wholesale product order with locked prices submitted by an approved customer.",
+      "type": "object",
+      "properties": {
+        "enquiryCode": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "pharmacyName": { "type": "string", "maxLength": 160 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "items": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "quotationInfo": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["NEW", "REVIEWING", "QUOTED", "APPROVED", "PROCESSING", "PACKED", "DISPATCHED", "OUT_FOR_DELIVERY", "CONFIRMED", "DELIVERED", "COMPLETED", "CANCELLED", "RETURN_REQUESTED"] },
+        "deliveryCity": { "type": "string", "maxLength": 80 },
+        "deliveryPincode": { "type": "string", "maxLength": 16 },
+        "assignedDeliveryStaff": { "type": "string", "maxLength": 120 },
+        "syncedToErp": { "type": "boolean" },
+        "invoiceGenerated": { "type": "boolean" },
+        "subtotalAmount": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enquiryCode", "customerId", "customerName", "pharmacyName", "customerEmail", "items", "notes", "quotationInfo", "status", "createdAt", "updatedAt"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "EMD CARE customer complaint ticket with SLA tracking, order linking, reopening, and feedback.",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "pharmacyName": { "type": "string", "maxLength": 160 },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 8, "maxLength": 24 },
+        "category": { "type": "string" },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "linkedOrderId": { "type": "string", "maxLength": 128 },
+        "linkedOrderCode": { "type": "string", "maxLength": 60 },
+        "batchOrInvoiceRef": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentUrl": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["NEW", "PENDING", "UNDER_REVIEW", "IN_PROGRESS", "RESOLVED", "CLOSED", "REJECTED", "OPEN"] },
+        "internalNotes": { "type": "string", "maxLength": 0 },
+        "assignedStaffEmail": { "type": "string", "maxLength": 160 },
+        "assignedStaffName": { "type": "string", "maxLength": 120 },
+        "responseDueAt": { "type": "string", "maxLength": 40 },
+        "resolutionDueAt": { "type": "string", "maxLength": 40 },
+        "firstResponseAt": { "type": "string", "maxLength": 40 },
+        "resolvedAt": { "type": "string", "maxLength": 40 },
+        "isEscalated": { "type": "boolean" },
+        "rejectionReason": { "type": "string", "maxLength": 1000 },
+        "reopenedCount": { "type": "number" },
+        "reopenReason": { "type": "string", "maxLength": 1000 },
+        "rating": { "type": "number" },
+        "feedbackComment": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketId", "customerId", "customerName", "email", "phone", "category", "subject", "description", "attachmentName", "attachmentUrl", "status", "internalNotes", "createdAt", "updatedAt"]
+    },
+    "ComplaintInternalNote": {
+      "title": "ComplaintInternalNote",
+      "description": "Strictly private staff/admin internal notes inaccessible to customers.",
+      "type": "object",
+      "properties": {
+        "complaintId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ticketId": { "type": "string", "maxLength": 40 },
+        "authorEmail": { "type": "string", "maxLength": 160 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["complaintId", "ticketId", "authorEmail", "authorName", "note", "createdAt"]
+    },
+    "ComplaintAuditEntry": {
+      "title": "ComplaintAuditEntry",
+      "description": "Immutable complaint status, assignment, escalation, and reply audit trail.",
+      "type": "object",
+      "properties": {
+        "complaintId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ticketId": { "type": "string", "maxLength": 40 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "enum": ["customer", "staff", "admin", "system"] },
+        "action": { "type": "string", "maxLength": 80 },
+        "previousStatus": { "type": "string", "maxLength": 40 },
+        "newStatus": { "type": "string", "maxLength": 40 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["complaintId", "ticketId", "actorEmail", "actorRole", "action", "details", "createdAt"]
+    },
+    "ComplaintStatusMirror": {
+      "title": "ComplaintStatusMirror",
+      "description": "Non-PII public lookup document allowing status tracking by Ticket ID without exposing personal details.",
+      "type": "object",
+      "properties": {
+        "ticketId": { "type": "string", "minLength": 4, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "maxLength": 80 },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "status": { "type": "string", "enum": ["NEW", "PENDING", "UNDER_REVIEW", "IN_PROGRESS", "RESOLVED", "CLOSED", "REJECTED", "OPEN"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketId", "category", "status", "updatedAt"]
+    },
+    "ComplaintMessage": {
+      "title": "ComplaintMessage",
+      "description": "Threaded reply or follow-up message attached to a complaint ticket.",
+      "type": "object",
+      "properties": {
+        "complaintId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complaintOwnerId": { "type": "string", "maxLength": 128 },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderRole": { "type": "string", "enum": ["customer", "admin"] },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentUrl": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["complaintId", "complaintOwnerId", "senderId", "senderRole", "senderName", "message", "createdAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Verified financial ledger transaction (debit, credit, payment, or audit-logged adjustment).",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "referenceNo": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "entryType": { "type": "string", "enum": ["DEBIT", "CREDIT", "PAYMENT", "ADJUSTMENT"] },
+        "amount": { "type": "number" },
+        "correctionNote": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "entryDate", "referenceNo", "description", "entryType", "amount", "correctionNote", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Verified GST tax invoice or credit note record.",
+      "type": "object",
+      "properties": {
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "invoiceNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "invoiceDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "totalAmount": { "type": "number" },
+        "taxableAmount": { "type": "number" },
+        "cgstAmount": { "type": "number" },
+        "sgstAmount": { "type": "number" },
+        "igstAmount": { "type": "number" },
+        "isInterState": { "type": "boolean" },
+        "isCreditNote": { "type": "boolean" },
+        "lineItems": { "type": "array" },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PARTIAL", "PAID"] },
+        "pdfUrl": { "type": "string", "maxLength": 600 },
+        "pdfFileName": { "type": "string", "maxLength": 200 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "uploadedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "invoiceNumber", "invoiceDate", "totalAmount", "paymentStatus", "pdfUrl", "pdfFileName", "notes", "uploadedBy", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Customer-specific notification item.",
+      "type": "object",
+      "properties": {
+        "targetUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["ACCOUNT_APPROVED", "ACCOUNT_REJECTED", "NEW_PRODUCT", "ENQUIRY_UPDATE", "COMPLAINT_UPDATE", "INVOICE_UPLOADED", "BUSINESS_NOTICE"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 1000 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUserId", "type", "title", "message", "isRead", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Admin broadcast business notice or product announcement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 2, "maxLength": 1200 },
+        "audience": { "type": "string", "enum": ["PUBLIC", "CUSTOMERS"] },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "audience", "isActive", "createdAt", "updatedAt"]
+    },
+    "SiteContent": {
+      "title": "SiteContent",
+      "description": "Admin Website Builder, Delivery Zones, Discount Limits, WhatsApp Templates, and EMD CARE SLA settings.",
+      "type": "object",
+      "properties": {
+        "heroHeading": { "type": "string", "minLength": 5, "maxLength": 200 },
+        "heroDescription": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "aboutTitle": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "aboutBody": { "type": "string", "minLength": 10, "maxLength": 2500 },
+        "contactPhone": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "contactEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "contactAddress": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "supportHours": { "type": "string", "maxLength": 160 },
+        "footerNotice": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["heroHeading", "heroDescription", "aboutTitle", "aboutBody", "contactPhone", "contactEmail", "contactAddress", "supportHours", "footerNotice", "updatedAt"]
+    },
+    "AdminLog": {
+      "title": "AdminLog",
+      "description": "Immutable administrative audit log record.",
+      "type": "object",
+      "properties": {
+        "adminEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "targetCollection": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminEmail", "action", "targetCollection", "targetId", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Wholesale customer profiles with admin approval status." },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Pharmaceutical product categories." },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Verified pharmaceutical product catalogue with dynamic pricing." },
+    "/customer_prices/{priceId}": { "schema": { "$ref": "#/entities/CustomerSpecialPrice" }, "description": "Customer-specific special pricing records." },
+    "/price_history/{historyId}": { "schema": { "$ref": "#/entities/PriceHistoryEntry" }, "description": "Immutable product price-change audit history." },
+    "/inventory_batches/{batchId}": { "schema": { "$ref": "#/entities/InventoryBatch" }, "description": "Batch-wise warehouse inventory records." },
+    "/suppliers/{supplierId}": { "schema": { "$ref": "#/entities/SupplierRecord" }, "description": "Suppliers and distributors master records." },
+    "/purchases/{purchaseId}": { "schema": { "$ref": "#/entities/PurchaseRecord" }, "description": "Stock inward purchase bills." },
+    "/expenses/{expenseId}": { "schema": { "$ref": "#/entities/ExpenseRecord" }, "description": "Operating expenses for net profit tracking." },
+    "/return_requests/{returnId}": { "schema": { "$ref": "#/entities/ReturnRequestRecord" }, "description": "Customer return and expiry claim requests." },
+    "/staff_accounts/{staffId}": { "schema": { "$ref": "#/entities/StaffAccount" }, "description": "Role-based staff access accounts." },
+    "/connect_enquiries/{enquiryId}": { "schema": { "$ref": "#/entities/ConnectEnquiry" }, "description": "B2B Connect EMD onboarding enquiries." },
+    "/order_enquiries/{orderId}": { "schema": { "$ref": "#/entities/OrderEnquiry" }, "description": "Approved customer product orders with locked pricing." },
+    "/complaints/{complaintId}": { "schema": { "$ref": "#/entities/Complaint" }, "description": "EMD CARE customer complaint records." },
+    "/complaint_internal_notes/{noteId}": { "schema": { "$ref": "#/entities/ComplaintInternalNote" }, "description": "Private staff/admin internal notes inaccessible to customers." },
+    "/complaint_audit_logs/{logId}": { "schema": { "$ref": "#/entities/ComplaintAuditEntry" }, "description": "Immutable complaint lifecycle audit trail." },
+    "/complaint_status/{ticketId}": { "schema": { "$ref": "#/entities/ComplaintStatusMirror" }, "description": "Non-PII public status tracker keyed by Ticket ID." },
+    "/complaint_messages/{messageId}": { "schema": { "$ref": "#/entities/ComplaintMessage" }, "description": "Admin/staff and customer replies on complaints." },
+    "/ledger_entries/{entryId}": { "schema": { "$ref": "#/entities/LedgerEntry" }, "description": "Verified customer financial ledger transactions." },
+    "/invoices/{invoiceId}": { "schema": { "$ref": "#/entities/Invoice" }, "description": "Verified GST tax invoices and credit notes." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "Per-customer notification records." },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Admin public and customer announcements." },
+    "/site_content/{docId}": { "schema": { "$ref": "#/entities/SiteContent" }, "description": "Website Builder, Delivery Zones, and SLA settings." },
+    "/admin_logs/{logId}": { "schema": { "$ref": "#/entities/AdminLog" }, "description": "Immutable audit log of administrative actions." }
+  }
+}

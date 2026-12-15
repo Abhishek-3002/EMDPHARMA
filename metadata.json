@@ -1,0 +1,6 @@
+{
+  "name": "EMD PHARMA — Emerald Medical Distributors",
+  "description": "Pharmaceutical wholesale distribution platform, B2B customer portal, and business management console for Emerald Medical Distributors, Bikaner, Rajasthan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1169 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny everything unless explicitly matched below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Core Primitives & Tiered Identity Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isEmailVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function staffEmailKey() {
+      return authEmailLower().replace('[^a-z0-9]', '_');
+    }
+
+    function isOwnerAdmin() {
+      return isEmailVerified()
+        && request.auth.token.email != null
+        && authEmailLower() == 'emdpharmateam@gmail.com';
+    }
+
+    function hasActiveStaffDoc() {
+      return isEmailVerified()
+        && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/staff_accounts/$(staffEmailKey()))
+        && get(/databases/$(database)/documents/staff_accounts/$(staffEmailKey())).data.isActive == true;
+    }
+
+    function staffHasModule(moduleName) {
+      return hasActiveStaffDoc()
+        && moduleName in get(/databases/$(database)/documents/staff_accounts/$(staffEmailKey())).data.allowedModules;
+    }
+
+    function isSupportSupervisor() {
+      return hasActiveStaffDoc()
+        && get(/databases/$(database)/documents/staff_accounts/$(staffEmailKey())).data.role in ['OWNER', 'MANAGER'];
+    }
+
+    function isAdmin() {
+      return isOwnerAdmin() || isSupportSupervisor();
+    }
+
+    function isAdminOrModule(moduleName) {
+      return isOwnerAdmin() || staffHasModule(moduleName);
+    }
+
+    function isApprovedCustomer() {
+      return isEmailVerified()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'APPROVED';
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (synchronized with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'photoURL', 'role', 'status',
+          'pharmacyName', 'ownerName', 'phone', 'city', 'address',
+          'drugLicenceNumber', 'gstNumber', 'businessType',
+          'deletionRequested', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL', 'role', 'status',
+          'pharmacyName', 'ownerName', 'phone', 'city', 'address',
+          'drugLicenceNumber', 'gstNumber', 'businessType',
+          'drugLicenceDocUrl', 'gstCertificateUrl', 'creditLimit',
+          'deletionRequested', 'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 1, 120)
+        && isValidString(data.email, 3, 160)
+        && isValidString(data.photoURL, 0, 500)
+        && data.role == 'customer'
+        && data.status in ['PENDING', 'APPROVED', 'REJECTED', 'BLOCKED']
+        && isValidString(data.pharmacyName, 0, 160)
+        && isValidString(data.ownerName, 0, 120)
+        && isValidString(data.phone, 0, 24)
+        && isValidString(data.city, 0, 80)
+        && isValidString(data.address, 0, 400)
+        && isValidString(data.drugLicenceNumber, 0, 80)
+        && isValidString(data.gstNumber, 0, 40)
+        && isValidString(data.businessType, 0, 60)
+        && (!('drugLicenceDocUrl' in data) || isValidString(data.drugLicenceDocUrl, 0, 600))
+        && (!('gstCertificateUrl' in data) || isValidString(data.gstCertificateUrl, 0, 600))
+        && (!('creditLimit' in data) || (data.creditLimit is number && data.creditLimit >= 0))
+        && data.deletionRequested is bool
+        && isValidString(data.adminNote, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'slug', 'description', 'displayOrder', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'slug', 'description', 'displayOrder', 'isActive', 'createdAt', 'updatedAt'])
+        && isValidString(data.name, 1, 100)
+        && isValidString(data.slug, 1, 100)
+        && data.slug.matches('^[a-z0-9\\-]+$')
+        && isValidString(data.description, 0, 400)
+        && data.displayOrder is number
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'name', 'brand', 'manufacturer', 'composition', 'categoryId',
+          'categoryName', 'packSize', 'description', 'imageUrl',
+          'availabilityStatus', 'sku', 'batchDetails', 'isPublished',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'brand', 'manufacturer', 'composition', 'categoryId',
+          'categoryName', 'packSize', 'description', 'imageUrl',
+          'availabilityStatus', 'sku', 'barcode', 'hsnCode',
+          'mrp', 'purchasePrice', 'wholesalePrice', 'discountPercent',
+          'gstPercent', 'minOrderQty', 'stockQty', 'batchDetails',
+          'expiryDate', 'isPublished', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.name, 1, 160)
+        && isValidString(data.brand, 1, 120)
+        && isValidString(data.manufacturer, 1, 160)
+        && isValidString(data.composition, 0, 300)
+        && isValidId(data.categoryId)
+        && isValidString(data.categoryName, 1, 100)
+        && isValidString(data.packSize, 0, 80)
+        && isValidString(data.description, 0, 1500)
+        && isValidString(data.imageUrl, 0, 600)
+        && data.availabilityStatus in ['AVAILABLE', 'LIMITED', 'ON_REQUEST', 'UNAVAILABLE']
+        && isValidString(data.sku, 1, 64)
+        && (!('barcode' in data) || isValidString(data.barcode, 0, 64))
+        && (!('hsnCode' in data) || isValidString(data.hsnCode, 0, 20))
+        && (!('mrp' in data) || (data.mrp is number && data.mrp >= 0))
+        && (!('purchasePrice' in data) || (data.purchasePrice is number && data.purchasePrice >= 0))
+        && (!('wholesalePrice' in data) || (data.wholesalePrice is number && data.wholesalePrice >= 0))
+        && (!('discountPercent' in data) || (data.discountPercent is number && data.discountPercent >= 0 && data.discountPercent <= 100))
+        && (!('gstPercent' in data) || (data.gstPercent is number && data.gstPercent >= 0 && data.gstPercent <= 28))
+        && (!('minOrderQty' in data) || (data.minOrderQty is number && data.minOrderQty >= 1))
+        && (!('stockQty' in data) || (data.stockQty is number && data.stockQty >= 0))
+        && isValidString(data.batchDetails, 0, 200)
+        && (!('expiryDate' in data) || isValidString(data.expiryDate, 0, 20))
+        && data.isPublished is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConnectEnquiry(data) {
+      return data.keys().hasAll([
+          'pharmacyName', 'ownerName', 'mobile', 'email', 'city',
+          'fullAddress', 'drugLicenceNumber', 'gstNumber', 'businessType',
+          'message', 'status', 'internalNotes', 'userId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'pharmacyName', 'ownerName', 'mobile', 'email', 'city',
+          'fullAddress', 'drugLicenceNumber', 'gstNumber', 'businessType',
+          'message', 'status', 'internalNotes', 'userId', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.pharmacyName, 2, 160)
+        && isValidString(data.ownerName, 2, 120)
+        && isValidString(data.mobile, 8, 20)
+        && isValidString(data.email, 3, 160)
+        && isValidString(data.city, 2, 80)
+        && isValidString(data.fullAddress, 5, 400)
+        && isValidString(data.drugLicenceNumber, 2, 80)
+        && isValidString(data.gstNumber, 0, 40)
+        && isValidString(data.businessType, 2, 60)
+        && isValidString(data.message, 0, 1500)
+        && data.status in ['NEW', 'CONTACTED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED']
+        && isValidString(data.internalNotes, 0, 1000)
+        && isValidString(data.userId, 0, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderEnquiry(data) {
+      return data.keys().hasAll([
+          'enquiryCode', 'customerId', 'customerName', 'pharmacyName',
+          'customerEmail', 'items', 'notes', 'quotationInfo', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'enquiryCode', 'customerId', 'customerName', 'pharmacyName',
+          'customerEmail', 'items', 'notes', 'quotationInfo', 'status',
+          'deliveryCity', 'deliveryPincode', 'assignedDeliveryStaff',
+          'syncedToErp', 'invoiceGenerated', 'subtotalAmount', 'taxAmount',
+          'totalAmount', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.enquiryCode, 4, 40)
+        && isValidId(data.customerId)
+        && isValidString(data.customerName, 1, 120)
+        && isValidString(data.pharmacyName, 0, 160)
+        && isValidString(data.customerEmail, 3, 160)
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && data.items[0] is map
+        && data.items[0].keys().hasAll(['productId', 'productName', 'sku', 'quantity'])
+        && data.items[0].quantity is number
+        && data.items[0].quantity >= 1
+        && isValidString(data.notes, 0, 1000)
+        && isValidString(data.quotationInfo, 0, 2000)
+        && data.status in [
+          'NEW', 'REVIEWING', 'QUOTED', 'APPROVED', 'PROCESSING',
+          'PACKED', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'CONFIRMED',
+          'DELIVERED', 'COMPLETED', 'CANCELLED', 'RETURN_REQUESTED'
+        ]
+        && (!('deliveryCity' in data) || isValidString(data.deliveryCity, 0, 80))
+        && (!('deliveryPincode' in data) || isValidString(data.deliveryPincode, 0, 16))
+        && (!('assignedDeliveryStaff' in data) || isValidString(data.assignedDeliveryStaff, 0, 120))
+        && (!('syncedToErp' in data) || data.syncedToErp is bool)
+        && (!('invoiceGenerated' in data) || data.invoiceGenerated is bool)
+        && (!('subtotalAmount' in data) || (data.subtotalAmount is number && data.subtotalAmount >= 0))
+        && (!('taxAmount' in data) || (data.taxAmount is number && data.taxAmount >= 0))
+        && (!('totalAmount' in data) || (data.totalAmount is number && data.totalAmount >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll([
+          'ticketId', 'customerId', 'customerName', 'email', 'phone',
+          'category', 'subject', 'description', 'attachmentName',
+          'attachmentUrl', 'status', 'internalNotes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ticketId', 'customerId', 'customerName', 'pharmacyName', 'email', 'phone',
+          'category', 'priority', 'linkedOrderId', 'linkedOrderCode', 'batchOrInvoiceRef',
+          'subject', 'description', 'attachmentName', 'attachmentUrl', 'status',
+          'internalNotes', 'assignedStaffEmail', 'assignedStaffName',
+          'responseDueAt', 'resolutionDueAt', 'firstResponseAt', 'resolvedAt',
+          'isEscalated', 'rejectionReason', 'reopenedCount', 'reopenReason',
+          'rating', 'feedbackComment', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ticketId)
+        && isValidString(data.customerId, 0, 128)
+        && isValidString(data.customerName, 2, 120)
+        && (!('pharmacyName' in data) || isValidString(data.pharmacyName, 0, 160))
+        && isValidString(data.email, 3, 160)
+        && isValidString(data.phone, 8, 24)
+        && data.category in [
+          'Order Related Complaint',
+          'Payment Related Complaint',
+          'Wrong Product Complaint',
+          'Damaged Product Complaint',
+          'Batch and Expiry Complaint',
+          'Delivery Complaint',
+          'Invoice and GST Complaint',
+          'Login and Account Support',
+          'General Enquiry',
+          'Product Problem',
+          'Website Problem',
+          'Login Problem',
+          'Order Enquiry Problem',
+          'Other Support'
+        ]
+        && (!('priority' in data) || data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
+        && (!('linkedOrderId' in data) || isValidString(data.linkedOrderId, 0, 128))
+        && (!('linkedOrderCode' in data) || isValidString(data.linkedOrderCode, 0, 60))
+        && (!('batchOrInvoiceRef' in data) || isValidString(data.batchOrInvoiceRef, 0, 120))
+        && isValidString(data.subject, 3, 200)
+        && isValidString(data.description, 5, 2000)
+        && isValidString(data.attachmentName, 0, 200)
+        && isValidString(data.attachmentUrl, 0, 600)
+        && data.status in ['NEW', 'PENDING', 'UNDER_REVIEW', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REJECTED', 'OPEN']
+        && data.internalNotes == ''
+        && (!('assignedStaffEmail' in data) || isValidString(data.assignedStaffEmail, 0, 160))
+        && (!('assignedStaffName' in data) || isValidString(data.assignedStaffName, 0, 120))
+        && (!('responseDueAt' in data) || isValidString(data.responseDueAt, 0, 40))
+        && (!('resolutionDueAt' in data) || isValidString(data.resolutionDueAt, 0, 40))
+        && (!('firstResponseAt' in data) || isValidString(data.firstResponseAt, 0, 40))
+        && (!('resolvedAt' in data) || isValidString(data.resolvedAt, 0, 40))
+        && (!('isEscalated' in data) || data.isEscalated is bool)
+        && (!('rejectionReason' in data) || isValidString(data.rejectionReason, 0, 1000))
+        && (!('reopenedCount' in data) || (data.reopenedCount is number && data.reopenedCount >= 0))
+        && (!('reopenReason' in data) || isValidString(data.reopenReason, 0, 1000))
+        && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5))
+        && (!('feedbackComment' in data) || isValidString(data.feedbackComment, 0, 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComplaintStatus(data) {
+      return data.keys().hasAll(['ticketId', 'category', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['ticketId', 'category', 'priority', 'status', 'updatedAt'])
+        && isValidId(data.ticketId)
+        && isValidString(data.category, 2, 80)
+        && (!('priority' in data) || data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'])
+        && data.status in ['NEW', 'PENDING', 'UNDER_REVIEW', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REJECTED', 'OPEN']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComplaintMessage(data) {
+      return data.keys().hasAll([
+          'complaintId', 'complaintOwnerId', 'senderId', 'senderRole',
+          'senderName', 'message', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'complaintId', 'complaintOwnerId', 'senderId', 'senderRole',
+          'senderName', 'message', 'attachmentName', 'attachmentUrl', 'createdAt'
+        ])
+        && isValidId(data.complaintId)
+        && isValidString(data.complaintOwnerId, 0, 128)
+        && isValidId(data.senderId)
+        && data.senderRole in ['customer', 'admin']
+        && isValidString(data.senderName, 1, 120)
+        && isValidString(data.message, 1, 1500)
+        && (!('attachmentName' in data) || isValidString(data.attachmentName, 0, 200))
+        && (!('attachmentUrl' in data) || isValidString(data.attachmentUrl, 0, 600))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidComplaintInternalNote(data) {
+      return data.keys().hasAll(['complaintId', 'ticketId', 'authorEmail', 'authorName', 'note', 'createdAt'])
+        && data.keys().hasOnly(['complaintId', 'ticketId', 'authorEmail', 'authorName', 'note', 'createdAt'])
+        && isValidId(data.complaintId)
+        && isValidId(data.ticketId)
+        && isValidString(data.authorEmail, 3, 160)
+        && isValidString(data.authorName, 1, 120)
+        && isValidString(data.note, 1, 2000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidComplaintAuditEntry(data) {
+      return data.keys().hasAll(['complaintId', 'ticketId', 'actorEmail', 'actorRole', 'action', 'details', 'createdAt'])
+        && data.keys().hasOnly([
+          'complaintId', 'ticketId', 'actorEmail', 'actorRole', 'action',
+          'previousStatus', 'newStatus', 'details', 'createdAt'
+        ])
+        && isValidId(data.complaintId)
+        && isValidId(data.ticketId)
+        && isValidString(data.actorEmail, 1, 160)
+        && data.actorRole in ['customer', 'staff', 'admin', 'system']
+        && isValidString(data.action, 2, 80)
+        && (!('previousStatus' in data) || isValidString(data.previousStatus, 0, 40))
+        && (!('newStatus' in data) || isValidString(data.newStatus, 0, 40))
+        && isValidString(data.details, 0, 1000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLedgerEntry(data) {
+      return data.keys().hasAll([
+          'customerId', 'entryDate', 'referenceNo', 'description',
+          'entryType', 'amount', 'correctionNote', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'customerId', 'entryDate', 'referenceNo', 'description',
+          'entryType', 'amount', 'correctionNote', 'createdBy',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.customerId)
+        && isValidString(data.entryDate, 8, 20)
+        && isValidString(data.referenceNo, 1, 80)
+        && isValidString(data.description, 2, 300)
+        && data.entryType in ['DEBIT', 'CREDIT', 'PAYMENT', 'ADJUSTMENT']
+        && data.amount is number
+        && data.amount >= 0
+        && isValidString(data.correctionNote, 0, 400)
+        && isValidString(data.createdBy, 1, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll([
+          'customerId', 'invoiceNumber', 'invoiceDate', 'totalAmount',
+          'paymentStatus', 'pdfUrl', 'pdfFileName', 'notes', 'uploadedBy',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'customerId', 'orderId', 'invoiceNumber', 'invoiceDate', 'totalAmount',
+          'taxableAmount', 'cgstAmount', 'sgstAmount', 'igstAmount',
+          'isInterState', 'isCreditNote', 'lineItems', 'paymentStatus',
+          'pdfUrl', 'pdfFileName', 'notes', 'uploadedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.customerId)
+        && (!('orderId' in data) || isValidString(data.orderId, 0, 128))
+        && isValidString(data.invoiceNumber, 1, 80)
+        && isValidString(data.invoiceDate, 8, 20)
+        && data.totalAmount is number
+        && data.totalAmount >= 0
+        && (!('taxableAmount' in data) || (data.taxableAmount is number && data.taxableAmount >= 0))
+        && (!('cgstAmount' in data) || (data.cgstAmount is number && data.cgstAmount >= 0))
+        && (!('sgstAmount' in data) || (data.sgstAmount is number && data.sgstAmount >= 0))
+        && (!('igstAmount' in data) || (data.igstAmount is number && data.igstAmount >= 0))
+        && (!('isInterState' in data) || data.isInterState is bool)
+        && (!('isCreditNote' in data) || data.isCreditNote is bool)
+        && (!('lineItems' in data) || (data.lineItems is list && data.lineItems.size() <= 50))
+        && data.paymentStatus in ['UNPAID', 'PARTIAL', 'PAID']
+        && isValidString(data.pdfUrl, 0, 600)
+        && isValidString(data.pdfFileName, 0, 200)
+        && isValidString(data.notes, 0, 400)
+        && isValidString(data.uploadedBy, 1, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['targetUserId', 'type', 'title', 'message', 'isRead', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['targetUserId', 'type', 'title', 'message', 'isRead', 'createdAt', 'updatedAt'])
+        && isValidId(data.targetUserId)
+        && data.type in ['ACCOUNT_APPROVED', 'ACCOUNT_REJECTED', 'NEW_PRODUCT', 'ENQUIRY_UPDATE', 'COMPLAINT_UPDATE', 'INVOICE_UPLOADED', 'BUSINESS_NOTICE']
+        && isValidString(data.title, 2, 160)
+        && isValidString(data.message, 2, 1000)
+        && data.isRead is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'message', 'audience', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'message', 'audience', 'isActive', 'createdAt', 'updatedAt'])
+        && isValidString(data.title, 2, 160)
+        && isValidString(data.message, 2, 1200)
+        && data.audience in ['PUBLIC', 'CUSTOMERS']
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteContent(data) {
+      return data.keys().hasAll([
+          'heroHeading', 'heroDescription', 'aboutTitle', 'aboutBody',
+          'contactPhone', 'contactEmail', 'contactAddress', 'supportHours',
+          'footerNotice', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'heroHeading', 'heroDescription', 'aboutTitle', 'aboutBody',
+          'contactPhone', 'contactEmail', 'contactAddress', 'supportHours',
+          'footerNotice', 'companyName', 'websiteTitle', 'logoUrl', 'faviconUrl',
+          'primaryColor', 'secondaryColor', 'fontStyle', 'bannerImageUrl',
+          'heroSubheading', 'whatsappNumber', 'callNumber', 'socialInstagram',
+          'socialFacebook', 'sectionOrder', 'hiddenSections', 'termsBody',
+          'privacyBody', 'returnPolicyBody', 'seoTitle', 'seoDescription',
+          'maxDiscountPercent', 'lowStockThreshold', 'nearExpiryDays',
+          'deliveryCities', 'deliveryPincodes', 'businessDrugLicence',
+          'businessGstNumber', 'whatsappTemplateApproval', 'whatsappTemplateOrder',
+          'whatsappTemplateDispatch', 'whatsappTemplatePayment',
+          'slaResponseHours', 'slaResolutionHoursUrgent', 'slaResolutionHoursHigh',
+          'slaResolutionHoursMedium', 'slaResolutionHoursLow', 'updatedAt'
+        ])
+        && isValidString(data.heroHeading, 5, 200)
+        && isValidString(data.heroDescription, 5, 600)
+        && isValidString(data.aboutTitle, 2, 160)
+        && isValidString(data.aboutBody, 10, 2500)
+        && isValidString(data.contactPhone, 8, 30)
+        && isValidString(data.contactEmail, 3, 160)
+        && isValidString(data.contactAddress, 5, 400)
+        && isValidString(data.supportHours, 0, 160)
+        && isValidString(data.footerNotice, 0, 400)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminLog(data) {
+      return data.keys().hasAll(['adminEmail', 'action', 'targetCollection', 'targetId', 'details', 'createdAt'])
+        && data.keys().hasOnly(['adminEmail', 'action', 'targetCollection', 'targetId', 'details', 'createdAt'])
+        && isValidString(data.adminEmail, 3, 160)
+        && isValidString(data.action, 2, 120)
+        && isValidString(data.targetCollection, 1, 60)
+        && isValidId(data.targetId)
+        && isValidString(data.details, 0, 1000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCustomerPrice(data) {
+      return data.keys().hasAll([
+          'customerId', 'customerLabel', 'productId', 'productName',
+          'specialPrice', 'note', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'customerId', 'customerLabel', 'productId', 'productName',
+          'specialPrice', 'note', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.customerId)
+        && isValidString(data.customerLabel, 0, 160)
+        && isValidId(data.productId)
+        && isValidString(data.productName, 1, 160)
+        && data.specialPrice is number
+        && data.specialPrice >= 0
+        && isValidString(data.note, 0, 300)
+        && isValidString(data.updatedBy, 3, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPriceHistory(data) {
+      return data.keys().hasAll([
+          'productId', 'productName', 'oldMrp', 'newMrp',
+          'oldPurchasePrice', 'newPurchasePrice', 'oldWholesalePrice',
+          'newWholesalePrice', 'oldDiscountPercent', 'newDiscountPercent',
+          'changedBy', 'reason', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'productName', 'oldMrp', 'newMrp',
+          'oldPurchasePrice', 'newPurchasePrice', 'oldWholesalePrice',
+          'newWholesalePrice', 'oldDiscountPercent', 'newDiscountPercent',
+          'changedBy', 'reason', 'createdAt'
+        ])
+        && isValidId(data.productId)
+        && isValidString(data.productName, 1, 160)
+        && data.oldMrp is number && data.newMrp is number
+        && data.oldPurchasePrice is number && data.newPurchasePrice is number
+        && data.oldWholesalePrice is number && data.newWholesalePrice is number
+        && data.oldDiscountPercent is number && data.newDiscountPercent is number
+        && isValidString(data.changedBy, 3, 160)
+        && isValidString(data.reason, 0, 400)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInventoryBatch(data) {
+      return data.keys().hasAll([
+          'productId', 'productName', 'sku', 'batchNumber', 'expiryDate',
+          'quantity', 'damagedQty', 'returnedQty', 'purchaseRate', 'mrp',
+          'supplierName', 'warehouseLocation', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'productId', 'productName', 'sku', 'batchNumber', 'expiryDate',
+          'quantity', 'damagedQty', 'returnedQty', 'purchaseRate', 'mrp',
+          'supplierName', 'warehouseLocation', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.productId)
+        && isValidString(data.productName, 1, 160)
+        && isValidString(data.sku, 0, 64)
+        && isValidString(data.batchNumber, 1, 80)
+        && isValidString(data.expiryDate, 0, 20)
+        && data.quantity is number && data.quantity >= 0
+        && data.damagedQty is number && data.damagedQty >= 0
+        && data.returnedQty is number && data.returnedQty >= 0
+        && data.purchaseRate is number && data.purchaseRate >= 0
+        && data.mrp is number && data.mrp >= 0
+        && isValidString(data.supplierName, 0, 160)
+        && isValidString(data.warehouseLocation, 0, 120)
+        && isValidString(data.notes, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll([
+          'name', 'contactPerson', 'phone', 'email', 'gstNumber',
+          'city', 'address', 'openingBalance', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'contactPerson', 'phone', 'email', 'gstNumber',
+          'city', 'address', 'openingBalance', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.name, 1, 160)
+        && isValidString(data.contactPerson, 0, 120)
+        && isValidString(data.phone, 0, 24)
+        && isValidString(data.email, 0, 160)
+        && isValidString(data.gstNumber, 0, 40)
+        && isValidString(data.city, 0, 80)
+        && isValidString(data.address, 0, 400)
+        && data.openingBalance is number
+        && isValidString(data.notes, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchase(data) {
+      return data.keys().hasAll([
+          'supplierId', 'supplierName', 'billNumber', 'billDate',
+          'productId', 'productName', 'batchNumber', 'expiryDate',
+          'quantity', 'purchaseRate', 'gstPercent', 'totalAmount',
+          'paymentStatus', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'supplierId', 'supplierName', 'billNumber', 'billDate',
+          'productId', 'productName', 'batchNumber', 'expiryDate',
+          'quantity', 'purchaseRate', 'gstPercent', 'totalAmount',
+          'paymentStatus', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.supplierId, 0, 128)
+        && isValidString(data.supplierName, 1, 160)
+        && isValidString(data.billNumber, 1, 80)
+        && isValidString(data.billDate, 8, 20)
+        && isValidString(data.productId, 0, 128)
+        && isValidString(data.productName, 1, 160)
+        && isValidString(data.batchNumber, 0, 80)
+        && isValidString(data.expiryDate, 0, 20)
+        && data.quantity is number && data.quantity >= 1
+        && data.purchaseRate is number && data.purchaseRate >= 0
+        && data.gstPercent is number && data.gstPercent >= 0 && data.gstPercent <= 28
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.paymentStatus in ['UNPAID', 'PARTIAL', 'PAID']
+        && isValidString(data.notes, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'expenseDate', 'category', 'description', 'amount',
+          'paymentMode', 'referenceNo', 'recordedBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'expenseDate', 'category', 'description', 'amount',
+          'paymentMode', 'referenceNo', 'recordedBy', 'createdAt'
+        ])
+        && isValidString(data.expenseDate, 8, 20)
+        && isValidString(data.category, 2, 100)
+        && isValidString(data.description, 2, 400)
+        && data.amount is number && data.amount >= 0
+        && isValidString(data.paymentMode, 1, 40)
+        && isValidString(data.referenceNo, 0, 80)
+        && isValidString(data.recordedBy, 3, 160)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReturnRequest(data) {
+      return data.keys().hasAll([
+          'orderId', 'enquiryCode', 'customerId', 'customerName',
+          'reason', 'itemsSummary', 'refundAmount', 'status',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'enquiryCode', 'customerId', 'customerName',
+          'reason', 'itemsSummary', 'refundAmount', 'status',
+          'adminNote', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.orderId)
+        && isValidString(data.enquiryCode, 0, 40)
+        && isValidId(data.customerId)
+        && isValidString(data.customerName, 1, 160)
+        && isValidString(data.reason, 3, 1000)
+        && isValidString(data.itemsSummary, 0, 1000)
+        && data.refundAmount is number && data.refundAmount >= 0
+        && data.status in ['PENDING', 'APPROVED', 'REJECTED', 'PROCESSED']
+        && isValidString(data.adminNote, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffAccount(data) {
+      return data.keys().hasAll([
+          'email', 'displayName', 'role', 'allowedModules',
+          'isActive', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'email', 'displayName', 'role', 'allowedModules',
+          'isActive', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.email, 3, 160)
+        && isValidString(data.displayName, 1, 120)
+        && data.role in ['OWNER', 'MANAGER', 'SALES_STAFF', 'INVENTORY_MANAGER', 'BILLING_STAFF', 'DELIVERY_STAFF', 'SUPPORT_STAFF']
+        && data.allowedModules is list
+        && data.allowedModules.size() <= 30
+        && data.isActive is bool
+        && isValidString(data.createdBy, 3, 160)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Blocks (All 24 Blueprint Collections)
+    // -------------------------------------------------------------------------
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdminOrModule('customers'));
+      allow list: if isAdminOrModule('customers');
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'customer'
+        && incoming().status == 'PENDING'
+        && incoming().deletionRequested == false
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdminOrModule('customers') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'creditLimit', 'deletionRequested', 'updatedAt']))
+          || (
+            isOwner(userId)
+            && existing().status != 'BLOCKED'
+            && incoming().status == existing().status
+            && incoming().role == existing().role
+            && incoming().adminNote == existing().adminNote
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'photoURL', 'pharmacyName', 'ownerName',
+              'phone', 'city', 'address', 'drugLicenceNumber',
+              'gstNumber', 'businessType', 'drugLicenceDocUrl',
+              'gstCertificateUrl', 'deletionRequested', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(userId) && isOwnerAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().isActive == true || isAdminOrModule('categories'));
+      allow list: if existing().isActive == true || isAdminOrModule('categories');
+      allow create: if isValidId(categoryId)
+        && isAdminOrModule('categories')
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && isAdminOrModule('categories')
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'description', 'displayOrder', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isAdminOrModule('categories');
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().isPublished == true || isAdminOrModule('products'));
+      allow list: if existing().isPublished == true || isAdminOrModule('products');
+      allow create: if isValidId(productId)
+        && isAdminOrModule('products')
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/categories/$(incoming().categoryId));
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && isAdminOrModule('products')
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(productId) && isAdminOrModule('products');
+    }
+
+    match /customer_prices/{priceId} {
+      allow get: if isValidId(priceId) && (isAdminOrModule('pricing') || (isApprovedCustomer() && existing().customerId == request.auth.uid));
+      allow list: if isAdminOrModule('pricing') || (isApprovedCustomer() && existing().customerId == request.auth.uid);
+      allow create: if isValidId(priceId)
+        && isAdminOrModule('pricing')
+        && isValidCustomerPrice(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(priceId)
+        && isAdminOrModule('pricing')
+        && isValidCustomerPrice(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(priceId) && isAdminOrModule('pricing');
+    }
+
+    match /price_history/{historyId} {
+      allow get: if isValidId(historyId) && isAdminOrModule('pricing');
+      allow list: if isAdminOrModule('pricing');
+      allow create: if isValidId(historyId)
+        && isAdminOrModule('pricing')
+        && isValidPriceHistory(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /inventory_batches/{batchId} {
+      allow get: if isValidId(batchId) && isAdminOrModule('inventory');
+      allow list: if isAdminOrModule('inventory');
+      allow create: if isValidId(batchId)
+        && isAdminOrModule('inventory')
+        && isValidInventoryBatch(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(batchId)
+        && isAdminOrModule('inventory')
+        && isValidInventoryBatch(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(batchId) && isOwnerAdmin();
+    }
+
+    match /suppliers/{supplierId} {
+      allow get: if isValidId(supplierId) && isAdminOrModule('suppliers');
+      allow list: if isAdminOrModule('suppliers');
+      allow create: if isValidId(supplierId)
+        && isAdminOrModule('suppliers')
+        && isValidSupplier(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(supplierId)
+        && isAdminOrModule('suppliers')
+        && isValidSupplier(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(supplierId) && isOwnerAdmin();
+    }
+
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId) && isAdminOrModule('suppliers');
+      allow list: if isAdminOrModule('suppliers');
+      allow create: if isValidId(purchaseId)
+        && isAdminOrModule('suppliers')
+        && isValidPurchase(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(purchaseId)
+        && isAdminOrModule('suppliers')
+        && isValidPurchase(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(purchaseId) && isOwnerAdmin();
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isAdminOrModule('expenses');
+      allow list: if isAdminOrModule('expenses');
+      allow create: if isValidId(expenseId)
+        && isAdminOrModule('expenses')
+        && isValidExpense(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(expenseId) && isOwnerAdmin();
+    }
+
+    match /return_requests/{returnId} {
+      allow get: if isValidId(returnId) && (isAdminOrModule('returns') || (isApprovedCustomer() && existing().customerId == request.auth.uid));
+      allow list: if isAdminOrModule('returns') || (isApprovedCustomer() && existing().customerId == request.auth.uid);
+      allow create: if isValidId(returnId)
+        && isApprovedCustomer()
+        && isValidReturnRequest(incoming())
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'PENDING'
+        && incoming().adminNote == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(returnId)
+        && isAdminOrModule('returns')
+        && isValidReturnRequest(incoming())
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(returnId) && isOwnerAdmin();
+    }
+
+    match /staff_accounts/{staffId} {
+      allow get: if isValidId(staffId) && (isOwnerAdmin() || (isEmailVerified() && staffId == staffEmailKey()));
+      allow list: if isOwnerAdmin() || isSupportSupervisor();
+      allow create: if isValidId(staffId)
+        && isOwnerAdmin()
+        && isValidStaffAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(staffId)
+        && isOwnerAdmin()
+        && isValidStaffAccount(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(staffId) && isOwnerAdmin();
+    }
+
+    match /connect_enquiries/{enquiryId} {
+      allow get: if isValidId(enquiryId) && (isAdminOrModule('connect-enquiries') || (isEmailVerified() && existing().userId == request.auth.uid));
+      allow list: if isAdminOrModule('connect-enquiries') || (isEmailVerified() && existing().userId == request.auth.uid);
+      allow create: if isValidId(enquiryId)
+        && isValidConnectEnquiry(incoming())
+        && incoming().status == 'NEW'
+        && incoming().internalNotes == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ((isSignedIn() && incoming().userId == request.auth.uid) || (!isSignedIn() && incoming().userId == ''));
+      allow update: if isValidId(enquiryId)
+        && isValidConnectEnquiry(incoming())
+        && isAdminOrModule('connect-enquiries')
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'internalNotes', 'updatedAt']);
+      allow delete: if isValidId(enquiryId) && isOwnerAdmin();
+    }
+
+    match /order_enquiries/{orderId} {
+      allow get: if isValidId(orderId) && (isAdminOrModule('order-enquiries') || (isApprovedCustomer() && existing().customerId == request.auth.uid));
+      allow list: if isAdminOrModule('order-enquiries') || (isApprovedCustomer() && existing().customerId == request.auth.uid);
+      allow create: if isValidId(orderId)
+        && isValidOrderEnquiry(incoming())
+        && isApprovedCustomer()
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'NEW'
+        && incoming().quotationInfo == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isValidOrderEnquiry(incoming())
+        && incoming().customerId == existing().customerId
+        && incoming().enquiryCode == existing().enquiryCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdminOrModule('order-enquiries')
+          || (
+            isApprovedCustomer()
+            && existing().customerId == request.auth.uid
+            && existing().status == 'NEW'
+            && incoming().status == 'CANCELLED'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(orderId) && isOwnerAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // EMD CARE — Hardened Complaint Access, Private Notes & Audit Trail
+    // -------------------------------------------------------------------------
+    match /complaints/{complaintId} {
+      allow get: if isValidId(complaintId) && (
+        isAdmin()
+        || (staffHasModule('complaints') && existing().assignedStaffEmail == authEmailLower())
+        || (isEmailVerified() && existing().customerId == request.auth.uid)
+      );
+      allow list: if isAdmin()
+        || (staffHasModule('complaints') && existing().assignedStaffEmail == authEmailLower())
+        || (isEmailVerified() && existing().customerId == request.auth.uid);
+      allow create: if isValidId(complaintId)
+        && isValidComplaint(incoming())
+        && incoming().status in ['NEW', 'OPEN']
+        && incoming().internalNotes == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ((isSignedIn() && incoming().customerId == request.auth.uid) || (!isSignedIn() && incoming().customerId == ''));
+      allow update: if isValidId(complaintId)
+        && isValidComplaint(incoming())
+        && incoming().ticketId == existing().ticketId
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (staffHasModule('complaints') && existing().assignedStaffEmail == authEmailLower())
+          || (
+            isEmailVerified()
+            && existing().customerId == request.auth.uid
+            && (
+              (
+                existing().status == 'RESOLVED'
+                && incoming().status == 'UNDER_REVIEW'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reopenedCount', 'reopenReason', 'updatedAt'])
+              )
+              || (
+                existing().status in ['RESOLVED', 'CLOSED']
+                && incoming().status == existing().status
+                && incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'feedbackComment', 'updatedAt'])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(complaintId) && isOwnerAdmin();
+    }
+
+    // Strictly private internal staff/admin notes: NEVER readable or writable by customers!
+    match /complaint_internal_notes/{noteId} {
+      allow get: if isValidId(noteId) && (isAdmin() || staffHasModule('complaints'));
+      allow list: if isAdmin() || staffHasModule('complaints');
+      allow create: if isValidId(noteId)
+        && (isAdmin() || staffHasModule('complaints'))
+        && isValidComplaintInternalNote(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/complaints/$(incoming().complaintId));
+      allow update, delete: if false;
+    }
+
+    // Immutable complaint lifecycle audit log
+    match /complaint_audit_logs/{logId} {
+      allow get: if isValidId(logId) && (
+        isAdmin()
+        || staffHasModule('complaints')
+        || (isEmailVerified() && exists(/databases/$(database)/documents/complaints/$(existing().complaintId)) && get(/databases/$(database)/documents/complaints/$(existing().complaintId)).data.customerId == request.auth.uid)
+      );
+      allow list: if isAdmin() || staffHasModule('complaints');
+      allow create: if isValidId(logId)
+        && isValidComplaintAuditEntry(incoming())
+        && incoming().createdAt == request.time
+        && (
+          isAdmin()
+          || staffHasModule('complaints')
+          || (isEmailVerified() && incoming().actorRole == 'customer')
+          || (!isSignedIn() && incoming().actorRole == 'customer' && incoming().action == 'COMPLAINT_CREATED')
+        );
+      allow update, delete: if false;
+    }
+
+    match /complaint_status/{ticketId} {
+      allow get: if isValidId(ticketId);
+      allow list: if false;
+      allow create: if isValidId(ticketId)
+        && isValidComplaintStatus(incoming())
+        && incoming().ticketId == ticketId
+        && incoming().status in ['NEW', 'OPEN']
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId)
+        && isValidComplaintStatus(incoming())
+        && incoming().ticketId == existing().ticketId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || staffHasModule('complaints')
+          || (
+            isEmailVerified()
+            && incoming().status == 'UNDER_REVIEW'
+            && exists(/databases/$(database)/documents/complaints/$(ticketId))
+            && get(/databases/$(database)/documents/complaints/$(ticketId)).data.customerId == request.auth.uid
+          )
+        );
+      allow delete: if isValidId(ticketId) && isOwnerAdmin();
+    }
+
+    match /complaint_messages/{messageId} {
+      allow get: if isValidId(messageId) && (isAdmin() || staffHasModule('complaints') || (isEmailVerified() && existing().complaintOwnerId == request.auth.uid));
+      allow list: if isAdmin() || staffHasModule('complaints') || (isEmailVerified() && existing().complaintOwnerId == request.auth.uid);
+      allow create: if isValidId(messageId)
+        && isValidComplaintMessage(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/complaints/$(incoming().complaintId))
+        && (
+          ((isAdmin() || staffHasModule('complaints')) && incoming().senderRole == 'admin' && incoming().senderId == request.auth.uid)
+          || (
+            isEmailVerified()
+            && incoming().senderRole == 'customer'
+            && incoming().senderId == request.auth.uid
+            && incoming().complaintOwnerId == request.auth.uid
+            && get(/databases/$(database)/documents/complaints/$(incoming().complaintId)).data.customerId == request.auth.uid
+            && !(get(/databases/$(database)/documents/complaints/$(incoming().complaintId)).data.status in ['CLOSED', 'REJECTED'])
+          )
+        );
+      allow update, delete: if false;
+    }
+
+    match /ledger_entries/{entryId} {
+      allow get: if isValidId(entryId) && (isAdminOrModule('ledger') || (isApprovedCustomer() && existing().customerId == request.auth.uid));
+      allow list: if isAdminOrModule('ledger') || (isApprovedCustomer() && existing().customerId == request.auth.uid);
+      allow create: if isValidId(entryId)
+        && isAdminOrModule('ledger')
+        && isValidLedgerEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().customerId));
+      allow update: if isValidId(entryId)
+        && isValidLedgerEntry(incoming())
+        && isAdminOrModule('ledger')
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'entryDate', 'referenceNo', 'description', 'entryType',
+          'amount', 'correctionNote', 'updatedAt'
+        ]);
+      allow delete: if isValidId(entryId) && isOwnerAdmin();
+    }
+
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && (isAdminOrModule('invoices') || (isApprovedCustomer() && existing().customerId == request.auth.uid));
+      allow list: if isAdminOrModule('invoices') || (isApprovedCustomer() && existing().customerId == request.auth.uid);
+      allow create: if isValidId(invoiceId)
+        && isAdminOrModule('invoices')
+        && isValidInvoice(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(incoming().customerId));
+      allow update: if isValidId(invoiceId)
+        && isValidInvoice(incoming())
+        && isAdminOrModule('invoices')
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(invoiceId) && isOwnerAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAdmin() || hasActiveStaffDoc() || (isEmailVerified() && existing().targetUserId == request.auth.uid));
+      allow list: if isAdmin() || hasActiveStaffDoc() || (isEmailVerified() && existing().targetUserId == request.auth.uid);
+      allow create: if isValidId(notificationId)
+        && (isAdmin() || hasActiveStaffDoc() || (isEmailVerified() && incoming().targetUserId == request.auth.uid && incoming().type == 'COMPLAINT_UPDATE'))
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().targetUserId == existing().targetUserId
+        && incoming().type == existing().type
+        && incoming().title == existing().title
+        && incoming().message == existing().message
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isEmailVerified() && existing().targetUserId == request.auth.uid))
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'updatedAt']);
+      allow delete: if isValidId(notificationId) && isOwnerAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (
+        (existing().isActive == true && existing().audience == 'PUBLIC')
+        || (existing().isActive == true && isEmailVerified())
+        || isAdminOrModule('notifications')
+      );
+      allow list: if (existing().isActive == true && existing().audience == 'PUBLIC')
+        || (existing().isActive == true && isEmailVerified())
+        || isAdminOrModule('notifications');
+      allow create: if isValidId(announcementId)
+        && isAdminOrModule('notifications')
+        && isValidAnnouncement(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(announcementId)
+        && isValidAnnouncement(incoming())
+        && isAdminOrModule('notifications')
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'audience', 'isActive', 'updatedAt']);
+      allow delete: if isValidId(announcementId) && isAdminOrModule('notifications');
+    }
+
+    match /site_content/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create: if isValidId(docId)
+        && isAdminOrModule('cms')
+        && isValidSiteContent(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId)
+        && isValidSiteContent(incoming())
+        && isAdminOrModule('cms')
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /admin_logs/{logId} {
+      allow get: if isValidId(logId) && isAdminOrModule('logs');
+      allow list: if isAdminOrModule('logs');
+      allow create: if isValidId(logId)
+        && (isAdmin() || hasActiveStaffDoc())
+        && isValidAdminLog(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
