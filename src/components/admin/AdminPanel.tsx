@@ -52,6 +52,7 @@ import {
   AdminSuppliersPurchasesManager,
 } from './AdminErpModules';
 import { AdminEmdCareModule } from './AdminEmdCareModule';
+import { AdminPolicyManager } from '../public/LegalPaymentCenter';
 import {
   AdminConnectEnquiriesManager,
   AdminOrderEnquiriesManager,
@@ -169,6 +170,7 @@ const ADMIN_NAV: Array<{
   { id: 'analytics', label: 'Net Profit & Analytics', group: 'finance', icon: BarChart3 },
 
   { id: 'cms', label: 'Website Builder', group: 'system', icon: Globe },
+  { id: 'policies', label: 'Legal & Policies', group: 'system', icon: ShieldCheck },
   { id: 'notifications', label: 'Notifications', group: 'system', icon: Bell },
   { id: 'staff', label: 'Staff & Roles (RBAC)', group: 'system', icon: Shield },
   { id: 'logs', label: 'Admin Activity Logs', group: 'system', icon: Activity },
@@ -1965,6 +1967,9 @@ export function AdminPanel({
               onSaved={handleCatalogRefresh}
               onToast={showToast}
             />
+          )}
+          {activeModule === 'policies' && (
+            <AdminPolicyManager adminEmail={adminEmail} onToast={showToast} />
           )}
           {activeModule === 'analytics' && (
             <AdminAnalyticsView
