@@ -575,6 +575,8 @@ export type PublicPage =
   | 'privacy'
   | 'terms'
   | 'returns'
+  | 'policies'
+  | 'payments'
   | 'customer-login'
   | 'admin-login';
 
@@ -612,6 +614,7 @@ export type AdminModule =
   | 'invoices'
   | 'notifications'
   | 'cms'
+  | 'policies'
   | 'analytics'
   | 'staff'
   | 'logs'
