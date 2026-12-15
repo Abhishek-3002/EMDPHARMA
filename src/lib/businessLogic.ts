@@ -38,7 +38,7 @@ export const BRAND_IMAGES = {
   hero: '/src/assets/images/hero_pharma_distribution_1797325506969.jpg',
   about: '/src/assets/images/about_warehouse_logistics_1797325510636.jpg',
   products: '/src/assets/images/category_pharmaceuticals_1797325501459.jpg',
-  support: '/src/assets/images/support_b2b_partnership_1797325511355.jpg',
+  support: '/src/assets/images/support_emd_pharma_desk_1797337601219.jpg',
 } as const;
 
 export const DEFAULT_DELIVERY_CITIES = ['Bikaner', 'Nokha'];
@@ -83,10 +83,10 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   heroHeading: 'Your Trusted Pharmaceutical Distribution Partner',
   heroSubheading: 'Emerald Medical Distributors • Bikaner & Nokha B2B Supply',
   heroDescription:
-    'Connecting licensed pharmacies in Bikaner and Nokha with dependable wholesale pharmaceutical distribution, transparent GST billing, and dedicated EMD CARE customer support.',
+    'Connecting licensed pharmacies in Bikaner and Nokha with dependable wholesale pharmaceutical distribution, transparent GST billing, and dedicated customer support.',
   aboutTitle: 'About Emerald Medical Distributors',
   aboutBody:
-    'EMD PHARMA (Emerald Medical Distributors) operates from Bikaner, Rajasthan, India as a dedicated pharmaceutical wholesale distribution partner. We serve licensed retail pharmacies, hospital pharmacies, and authorized healthcare establishments across Bikaner and Nokha with structured wholesale ordering, transparent GST invoicing, batch-verified stock management, and responsive EMD CARE support.',
+    'EMD PHARMA (Emerald Medical Distributors) operates from Bikaner, Rajasthan, India as a dedicated pharmaceutical wholesale distribution partner. We serve licensed retail pharmacies, hospital pharmacies, and authorized healthcare establishments across Bikaner and Nokha with structured wholesale ordering through EMD STORE, transparent GST invoicing, batch-verified stock management, and responsive customer support.',
   contactPhone: '8000540156',
   callNumber: '+91 8000540156',
   whatsappNumber: '+91 7357204736',
@@ -102,12 +102,12 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   termsBody:
     'Wholesale trade accounts with EMD PHARMA require a valid Drug Licence (Form 20/21/20B/21B as applicable) and KYC verification. Confirmed order prices are locked at the time of invoice confirmation and are not retroactively modified by later catalogue updates. Delivery is currently fulfilled strictly within Bikaner and Nokha service zones.',
   privacyBody:
-    'EMD PHARMA collects pharmacy registration data, drug licence details, GST numbers, order enquiries, and EMD CARE support records strictly for wholesale compliance, billing, and customer service. Customer account records and complaint threads are isolated per authenticated account.',
+    'EMD PHARMA collects pharmacy registration data, drug licence details, GST numbers, order enquiries, and customer support records strictly for wholesale compliance, billing, and customer service. Customer account records and complaint threads are isolated per authenticated account.',
   returnPolicyBody:
-    'Damaged, wrong-product, or near-expiry wholesale return requests must be submitted through the Customer Portal or EMD CARE Support with batch details and invoice proof. Approved returns are settled strictly via verified GST Credit Notes in your customer ledger.',
-  seoTitle: 'EMD PHARMA | Pharmaceutical Wholesale Distribution — Bikaner & Nokha',
+    'Damaged, wrong-product, or near-expiry wholesale return requests must be submitted through the Customer Portal or Support Desk with batch details and invoice proof. Approved returns are settled strictly via verified GST Credit Notes in your customer ledger.',
+  seoTitle: 'EMD PHARMA | EMD STORE — Pharmaceutical Wholesale Distribution in Bikaner & Nokha',
   seoDescription:
-    'Emerald Medical Distributors (EMD PHARMA) — B2B pharmaceutical wholesale distribution, dynamic wholesale catalogue, GST billing, and EMD CARE support in Bikaner and Nokha, Rajasthan.',
+    'Emerald Medical Distributors (EMD PHARMA) & EMD STORE — B2B pharmaceutical wholesale distribution, online wholesale ordering, GST billing, and customer support in Bikaner and Nokha, Rajasthan.',
   maxDiscountPercent: 25,
   lowStockThreshold: 20,
   nearExpiryDays: 90,
@@ -285,13 +285,16 @@ export const STAFF_ROLE_PRESETS: Record<StaffRole, AdminModule[]> = {
 const UI_DICTIONARY: Record<LanguageCode, Record<string, string>> = {
   en: {
     navHome: 'Home',
+    navStore: 'EMD STORE',
     navAbout: 'About Us',
     navProducts: 'Products',
     navConnect: 'Connect EMD',
-    navHelp: 'EMD CARE',
+    navHelp: 'Support',
     exploreProducts: 'Explore Products',
+    openStore: 'Open EMD STORE',
     connectWithEmd: 'Connect with EMD',
     customerLogin: 'Customer Login',
+    adminLogin: 'Admin Login',
     deliveryBadge: 'Bikaner & Nokha Delivery Availability Tracker',
     deliveryTitle: 'Check Wholesale Delivery Availability',
     deliverySubtitle:
@@ -304,13 +307,16 @@ const UI_DICTIONARY: Record<LanguageCode, Record<string, string>> = {
   },
   hi: {
     navHome: 'होम',
+    navStore: 'EMD स्टोर',
     navAbout: 'हमारे बारे में',
     navProducts: 'उत्पाद सूची',
     navConnect: 'पार्टनर बनें',
-    navHelp: 'EMD CARE सहायता',
+    navHelp: 'सहायता',
     exploreProducts: 'उत्पाद देखें',
+    openStore: 'EMD स्टोर खोलें',
     connectWithEmd: 'EMD से जुड़ें',
     customerLogin: 'कस्टमर लॉगिन',
+    adminLogin: 'एडमिन लॉगिन',
     deliveryBadge: 'बीकानेर एवं नोखा डिलीवरी उपलब्धता ट्रैकर',
     deliveryTitle: 'होलसेल डिलीवरी उपलब्धता जांचें',
     deliverySubtitle:
@@ -399,12 +405,41 @@ export function generateTicketId(date = new Date()): string {
   return `EMD-CARE-${y}${m}${d}-${rand}`;
 }
 
-export function generateEnquiryCode(date = new Date()): string {
+export function generateEnquiryCode(date = new Date(), prefix: 'EMD-ORD' | 'EMD-STR' = 'EMD-ORD'): string {
   const y = date.getFullYear().toString().slice(-2);
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-  return `EMD-ORD-${y}${m}${d}-${rand}`;
+  return `${prefix}-${y}${m}${d}-${rand}`;
+}
+
+export function buildStoreOrderWhatsAppMessage(params: {
+  orderCode: string;
+  customerName: string;
+  pharmacyName: string;
+  phone?: string;
+  deliveryCity?: string;
+  deliveryPincode?: string;
+  totalAmount: number;
+  itemCount: number;
+  itemsSummary: string;
+}): string {
+  return [
+    `Hello EMD PHARMA (EMD STORE),`,
+    `I have submitted a wholesale order request:`,
+    `• Order ID: ${params.orderCode}`,
+    `• Customer Name: ${params.customerName}`,
+    params.pharmacyName ? `• Pharmacy / Store: ${params.pharmacyName}` : '',
+    params.phone ? `• Mobile: ${params.phone}` : '',
+    params.deliveryCity
+      ? `• Delivery Zone: ${params.deliveryCity}${params.deliveryPincode ? ` (${params.deliveryPincode})` : ''}`
+      : '',
+    `• Items (${params.itemCount}): ${params.itemsSummary}`,
+    `• Estimated Total: ₹${round2(params.totalAmount).toFixed(2)}`,
+    `Please review and confirm my wholesale order.`,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 export function round2(val: number): number {
@@ -533,7 +568,8 @@ export interface EffectiveProductPricing {
 export function resolveEffectiveProductPrice(
   product: Pick<Product, 'mrp' | 'purchasePrice' | 'wholesalePrice' | 'discountPercent' | 'gstPercent'>,
   customerSpecialPrice?: Pick<CustomerSpecialPrice, 'specialPrice'> | null,
-  maxDiscountPercent = 25
+  maxDiscountPercent = 25,
+  customerSpecialDiscountPercent = 0
 ): EffectiveProductPricing {
   const mrp = Math.max(0, Number(product.mrp) || 0);
   const purchasePrice = Math.max(0, Number(product.purchasePrice) || 0);
@@ -564,8 +600,10 @@ export function resolveEffectiveProductPrice(
     };
   }
 
-  const rawDiscount = Math.max(0, Number(product.discountPercent) || 0);
-  const appliedDiscountPercent = Math.min(rawDiscount, cap);
+  const productDiscount = Math.max(0, Number(product.discountPercent) || 0);
+  const specialCustDiscount = Math.max(0, Number(customerSpecialDiscountPercent) || 0);
+  // Prevent unauthorized discount stacking: use the single best admin-authorized discount, capped by maxDiscountPercent
+  const appliedDiscountPercent = Math.min(Math.max(productDiscount, specialCustDiscount), cap);
   const baseRate = wholesalePrice > 0 ? wholesalePrice : mrp;
   const effectiveUnitPrice = round2(baseRate * (1 - appliedDiscountPercent / 100));
   const taxPerUnit = round2((effectiveUnitPrice * gstPercent) / 100);
@@ -581,7 +619,7 @@ export function resolveEffectiveProductPrice(
     gstPercent,
     taxPerUnit,
     finalUnitPrice: round2(effectiveUnitPrice + taxPerUnit),
-    isSpecialCustomerRate: false,
+    isSpecialCustomerRate: specialCustDiscount > productDiscount && specialCustDiscount > 0,
   };
 }
 
@@ -1246,7 +1284,7 @@ export function validateComplaintInput(input: {
     errors.phone = 'Enter a valid phone number.';
   }
   if (!ALL_ALLOWED_COMPLAINT_CATEGORIES.includes(input.category as ComplaintCategory)) {
-    errors.category = 'Select a valid EMD CARE complaint category.';
+    errors.category = 'Select a valid Support complaint category.';
   }
   if (input.subject.trim().length < 3 || input.subject.trim().length > 200) {
     errors.subject = 'Enter a clear subject (3–200 characters).';

@@ -994,7 +994,7 @@ const ASSIGNABLE_MODULES: Array<{ id: AdminModule; label: string }> = [
   { id: 'connect-enquiries', label: 'Connect Enquiries' },
   { id: 'order-enquiries', label: 'Orders' },
   { id: 'returns', label: 'Returns' },
-  { id: 'complaints', label: 'EMD CARE Support' },
+  { id: 'complaints', label: 'Support & Complaints' },
   { id: 'ledger', label: 'Customer Ledger' },
   { id: 'invoices', label: 'GST Invoices' },
   { id: 'notifications', label: 'Notifications' },
@@ -1045,7 +1045,7 @@ export function AdminStaffManager({
               Staff & Role-Based Access Control (Super Admin Only)
             </h2>
             <p className="text-xs text-slate-600">
-              Grant scoped admin panel access to Google/Email verified staff accounts. Support staff can view only assigned EMD CARE tickets unless granted full access.
+              Grant scoped admin panel access to Google/Email verified staff accounts. Support staff can view only assigned Support tickets unless granted full access.
             </p>
           </div>
         </div>

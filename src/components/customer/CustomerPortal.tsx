@@ -28,6 +28,10 @@ import { EmdLogoMark, ResilientImage } from '../BrandMark';
 import { ConnectEmdForm } from '../public/ConnectEmdForm';
 import { CustomerEmdCareModule } from './CustomerEmdCareModule';
 import {
+  OrderConfirmationOverlay,
+  type SubmittedOrderSummary,
+} from '../shared/OrderConfirmationOverlay';
+import {
   CustomerInvoicesView,
   CustomerLedgerView,
   CustomerNotificationsView,
@@ -102,7 +106,7 @@ const NAV_ITEMS: Array<{
   { id: 'orders', label: 'My Orders & Tracking', icon: ClipboardList, requiresApproval: true },
   { id: 'returns', label: 'Return Requests', icon: RotateCcw, requiresApproval: true },
   { id: 'connect', label: 'Connect EMD', icon: Link2 },
-  { id: 'complaints', label: 'EMD CARE Tickets', icon: MessageSquare },
+  { id: 'complaints', label: 'Support Tickets', icon: MessageSquare },
   { id: 'help', label: 'Raise Complaint', icon: HelpCircle },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'ledger', label: 'Account Ledger', icon: BookOpen, requiresApproval: true },
@@ -136,7 +140,7 @@ function AdminApprovalGateCard({
             {featureName} unlocks after EMD PHARMA Admin verifies your account
           </h2>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Your dashboard is already open for browsing products, uploading Drug Licence / GST certificates, and contacting EMD CARE. For wholesale order checkout, custom trade pricing, GST tax invoices, returns, and account ledger access, our Admin team verifies your pharmacy licence first.
+            Your dashboard is already open for browsing products, uploading Drug Licence / GST certificates, and contacting Support. For wholesale order checkout, custom trade pricing, GST tax invoices, returns, and account ledger access, our Admin team verifies your pharmacy licence first.
           </p>
         </div>
       </div>
@@ -198,6 +202,11 @@ export function CustomerPortal({
   const [enquiryNotes, setEnquiryNotes] = useState('');
   const [deliveryZoneInput, setDeliveryZoneInput] = useState(profile.city || 'Bikaner');
   const [submittingEnquiry, setSubmittingEnquiry] = useState(false);
+  const [submittedOrder, setSubmittedOrder] = useState<SubmittedOrderSummary | null>(null);
+  const customerSpecialDiscountPercent =
+    isApproved && profile.specialDiscountEnabled
+      ? Math.max(0, Math.min(15, Number(profile.specialDiscountPercent) || 0))
+      : 0;
 
   const [profileForm, setProfileForm] = useState({
     displayName: profile.displayName,
@@ -325,7 +334,8 @@ export function CustomerPortal({
     const resolved = resolveEffectiveProductPrice(
       p,
       specialPriceMap.get(p.id) || null,
-      siteContent.maxDiscountPercent ?? 25
+      siteContent.maxDiscountPercent ?? 25,
+      customerSpecialDiscountPercent
     );
     const minQty = Math.max(1, p.minOrderQty || 1);
 
@@ -367,7 +377,8 @@ export function CustomerPortal({
       const resolved = resolveEffectiveProductPrice(
         liveProd,
         specialPriceMap.get(liveProd.id) || null,
-        siteContent.maxDiscountPercent ?? 25
+        siteContent.maxDiscountPercent ?? 25,
+        customerSpecialDiscountPercent
       );
       return {
         ...item,
@@ -439,12 +450,23 @@ export function CustomerPortal({
     }
     setSubmittingEnquiry(true);
     try {
+      const itemsSnapshot = [...enquiryCart];
+      const itemsSummary =
+        itemsSnapshot
+          .slice(0, 5)
+          .map((it) => `${it.productName} × ${it.quantity}`)
+          .join(', ') + (itemsSnapshot.length > 5 ? ` +${itemsSnapshot.length - 5} more` : '');
+
       const res = await submitOrderEnquiry({
         customerId: profile.uid,
         customerName: profile.displayName,
         pharmacyName: profile.pharmacyName || profile.displayName,
         customerEmail: profile.email,
-        items: enquiryCart,
+        customerPhone: profile.phone,
+        deliveryAddress: profile.address,
+        drugLicenceNumber: profile.drugLicenceNumber,
+        orderSource: 'PORTAL',
+        items: itemsSnapshot,
         notes: enquiryNotes,
         deliveryCity: deliveryValidation.zone || deliveryZoneInput,
         deliveryPincode: /^\d{6}$/.test(deliveryZoneInput.trim()) ? deliveryZoneInput.trim() : '',
@@ -456,6 +478,19 @@ export function CustomerPortal({
       setEnquiryNotes('');
       await loadCustomerData();
       setActiveModule('orders');
+      setSubmittedOrder({
+        orderCode: res.enquiryCode,
+        orderDateIso: res.createdAtIso,
+        customerName: profile.displayName,
+        pharmacyName: profile.pharmacyName || profile.displayName,
+        phone: profile.phone,
+        deliveryCity: deliveryValidation.zone || deliveryZoneInput,
+        deliveryPincode: /^\d{6}$/.test(deliveryZoneInput.trim()) ? deliveryZoneInput.trim() : '',
+        totalAmount: cartTotals.total,
+        itemCount: itemsSnapshot.length,
+        itemsSummary,
+        status: 'NEW',
+      });
       showToast(`Wholesale Order ${res.enquiryCode} submitted (Prices locked at confirmation).`);
     } finally {
       setSubmittingEnquiry(false);
@@ -640,7 +675,7 @@ export function CustomerPortal({
                   Dashboard Open — Wholesale Approval Pending (Drug Licence Verification)
                 </p>
                 <p className="mt-0.5 text-amber-900">
-                  You can browse the catalogue, update your Pharmacy Profile & KYC documents, and use EMD CARE Support right now. Admin approval unlocks Order Checkout, Special Trade Rates, Account Ledger, GST Invoices, and Returns.
+                  You can browse the catalogue, update your Pharmacy Profile & KYC documents, and use Support right now. Admin approval unlocks Order Checkout, Special Trade Rates, Account Ledger, GST Invoices, and Returns.
                 </p>
               </div>
             </div>
@@ -706,7 +741,7 @@ export function CustomerPortal({
                     onClick={() => setActiveModule('complaints')}
                     className="px-4 py-2 text-xs font-semibold text-[#1769AA] bg-[#EEF5FC] hover:bg-[#ddebfa] rounded-lg"
                   >
-                    EMD CARE Support
+                    Support Desk
                   </button>
                 </div>
               </div>
@@ -719,7 +754,7 @@ export function CustomerPortal({
                   </p>
                 </div>
                 <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-1">
-                  <p className="text-xs text-slate-500">Open EMD CARE Tickets</p>
+                  <p className="text-xs text-slate-500">Open Support Tickets</p>
                   <p className="text-2xl font-bold font-mono tabular-nums text-[#1769AA]">
                     {openComplaintsCount}
                   </p>
@@ -1037,7 +1072,8 @@ export function CustomerPortal({
                     const resolved = resolveEffectiveProductPrice(
                       p,
                       specialPriceMap.get(p.id) || null,
-                      siteContent.maxDiscountPercent ?? 25
+                      siteContent.maxDiscountPercent ?? 25,
+                      customerSpecialDiscountPercent
                     );
                     return (
                       <div
@@ -1482,6 +1518,12 @@ export function CustomerPortal({
           )}
         </main>
       </div>
+
+      <OrderConfirmationOverlay
+        order={submittedOrder}
+        siteContent={siteContent}
+        onClose={() => setSubmittedOrder(null)}
+      />
     </div>
   );
 }

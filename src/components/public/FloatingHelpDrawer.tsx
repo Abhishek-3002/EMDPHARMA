@@ -180,11 +180,11 @@ export function FloatingHelpDrawer({
       <button
         type="button"
         onClick={() => handleOpen()}
-        aria-label="Open EMD CARE Help and Support"
+        aria-label="Open Support and Complaint Center"
         className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#159447] hover:bg-[#107638] text-white text-sm font-semibold shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#159447]"
       >
         <HelpCircle className="w-4 h-4 shrink-0" />
-        <span>EMD CARE Help</span>
+        <span>Support</span>
       </button>
 
       {open && (
@@ -192,13 +192,13 @@ export function FloatingHelpDrawer({
           className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex justify-end"
           role="dialog"
           aria-modal="true"
-          aria-label="EMD CARE Help and Complaint Center"
+          aria-label="Support and Complaint Center"
         >
           <div className="bg-white w-full max-w-lg h-full overflow-y-auto border-l border-slate-200 flex flex-col">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4 sticky top-0 bg-white z-10">
               <div>
                 <h2 className="text-base font-bold text-[#0F1F2E]">
-                  EMD CARE — Help & Support
+                  Support — Help & Complaint Center
                 </h2>
                 <p className="text-xs text-slate-500">
                   WhatsApp: {whatsappNum} · Call: {callNum} · {SUPPORT_EMAIL}
@@ -248,7 +248,7 @@ export function FloatingHelpDrawer({
                         <CheckCircle2 className="w-5 h-5 text-[#159447] shrink-0 mt-0.5" />
                         <div className="space-y-1">
                           <h3 className="text-sm font-bold text-[#0F1F2E]">
-                            EMD CARE Ticket Registered
+                            Support Ticket Registered
                           </h3>
                           <p className="text-xs text-slate-700">
                             Ticket ID:{' '}
@@ -458,11 +458,11 @@ export function FloatingHelpDrawer({
                           disabled={submitting}
                           className="flex-1 py-2.5 px-4 text-sm font-semibold text-white bg-[#159447] hover:bg-[#107638] disabled:opacity-60 rounded-lg transition-colors"
                         >
-                          {submitting ? 'Submitting Ticket...' : 'Submit EMD CARE Ticket'}
+                          {submitting ? 'Submitting Ticket...' : 'Submit Support Ticket'}
                         </button>
                         <a
                           href={buildWhatsAppSupportUrl(
-                            `Hello EMD CARE Support, I need assistance regarding ${category}.`,
+                            `Hello EMD PHARMA Support, I need assistance regarding ${category}.`,
                             whatsappNum
                           )}
                           target="_blank"
@@ -479,7 +479,7 @@ export function FloatingHelpDrawer({
               ) : (
                 <div className="space-y-4">
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Enter your EMD CARE Ticket ID (e.g. <span className="font-mono">EMD-CARE-...</span>) to view the latest ticket status.
+                    Enter your Support Ticket ID (e.g. <span className="font-mono">EMD-CARE-...</span>) to view the latest ticket status.
                   </p>
                   <form onSubmit={handleTrack} className="flex gap-2">
                     <input

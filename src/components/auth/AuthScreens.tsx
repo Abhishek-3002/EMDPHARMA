@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
   Clock,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
   LogOut,
@@ -24,15 +26,26 @@ import type { SiteContent, UserProfile } from '../../types/emd';
 interface AuthScreenProps {
   mode: 'customer' | 'admin';
   onBackHome: () => void;
+  onSwitchMode?: (nextMode: 'customer' | 'admin') => void;
+  onAuthSuccess?: (target: 'customer' | 'admin') => void;
   siteContent?: SiteContent | null;
 }
 
-export function AuthScreen({ mode, onBackHome, siteContent }: AuthScreenProps) {
+export function AuthScreen({
+  mode,
+  onBackHome,
+  onSwitchMode,
+  onAuthSuccess,
+  siteContent,
+}: AuthScreenProps) {
   const {
+    user,
+    isAdmin,
     signInWithGoogle,
     signInWithEmail,
     registerCustomerWithEmail,
     requestPasswordReset,
+    logout,
     authError,
     clearAuthError,
   } = useAuth();
@@ -41,6 +54,7 @@ export function AuthScreen({ mode, onBackHome, siteContent }: AuthScreenProps) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState(mode === 'admin' ? AUTHORIZED_ADMIN_EMAIL : '');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [resetFeedback, setResetFeedback] = useState<{ ok: boolean; message: string } | null>(
     null
@@ -48,11 +62,25 @@ export function AuthScreen({ mode, onBackHome, siteContent }: AuthScreenProps) {
 
   const isAdminMode = mode === 'admin';
 
+  useEffect(() => {
+    setTab('login');
+    setEmail(mode === 'admin' ? AUTHORIZED_ADMIN_EMAIL : '');
+    setPassword('');
+    setShowPassword(false);
+    setResetFeedback(null);
+    clearAuthError();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+
   const handleGoogle = async () => {
     setBusy(true);
     setResetFeedback(null);
-    await signInWithGoogle(mode);
+    clearAuthError();
+    const ok = await signInWithGoogle(mode);
     setBusy(false);
+    if (ok && onAuthSuccess) {
+      onAuthSuccess(mode);
+    }
   };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
@@ -67,9 +95,11 @@ export function AuthScreen({ mode, onBackHome, siteContent }: AuthScreenProps) {
         );
         setResetFeedback(res);
       } else if (tab === 'register' && !isAdminMode) {
-        await registerCustomerWithEmail(name, email, password);
+        const ok = await registerCustomerWithEmail(name, email, password);
+        if (ok && onAuthSuccess) onAuthSuccess('customer');
       } else {
-        await signInWithEmail(email.trim(), password, mode);
+        const ok = await signInWithEmail(email.trim(), password, mode);
+        if (ok && onAuthSuccess) onAuthSuccess(mode);
       }
     } finally {
       setBusy(false);
@@ -78,22 +108,33 @@ export function AuthScreen({ mode, onBackHome, siteContent }: AuthScreenProps) {
 
   return (
     <main className="min-h-[82vh] bg-slate-50 flex items-center justify-center px-4 py-12">
-      <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-7 sm:p-8 space-y-6 shadow-xs">
+      <div className="max-w-md w-full bg-white border border-slate-200 rounded-xl p-7 sm:p-8 space-y-5 shadow-xs">
         <div className="space-y-3">
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Back to EMD PHARMA Website
-          </button>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-900"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Website
+            </button>
+            {onSwitchMode && (
+              <button
+                type="button"
+                onClick={() => onSwitchMode(isAdminMode ? 'customer' : 'admin')}
+                className="text-xs font-semibold text-[#1769AA] hover:underline"
+              >
+                {isAdminMode ? 'Switch to Customer Login' : 'Admin Login'}
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-3">
-            <EmdLogoMark logoUrl={siteContent?.logoUrl} className="h-9 w-24 shrink-0" />
+            <EmdLogoMark logoUrl={siteContent?.logoUrl} size="md" />
             <div>
               <h1 className="text-lg font-bold text-[#0F1F2E]">
-                {isAdminMode ? 'EMD DESK Admin Access' : 'Wholesale Customer Login'}
+                {isAdminMode ? 'EMD DESK Admin Login' : 'Wholesale Customer Login'}
               </h1>
               <p className="text-xs text-slate-500">
                 {isAdminMode
@@ -104,26 +145,63 @@ export function AuthScreen({ mode, onBackHome, siteContent }: AuthScreenProps) {
           </div>
         </div>
 
+        {/* Already signed-in session state helper */}
+        {isAdminMode && isAdmin && user && (
+          <div className="p-4 rounded-lg bg-[#EAF7EE] border border-[#159447]/30 space-y-2.5">
+            <p className="text-xs font-semibold text-[#0F1F2E]">
+              Signed in as authorized Admin ({user.email})
+            </p>
+            <button
+              type="button"
+              onClick={() => onAuthSuccess?.('admin')}
+              className="w-full py-2 px-4 text-sm font-semibold text-white bg-[#159447] hover:bg-[#107638] rounded-lg"
+            >
+              Open Admin Panel (EMD DESK)
+            </button>
+          </div>
+        )}
+
+        {isAdminMode && user && !isAdmin && (
+          <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+            <p>
+              Currently signed in as customer <strong>{user.email}</strong>. Sign out or click <strong>Continue with Google</strong> below to pick <strong>{SUPPORT_EMAIL}</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                clearAuthError();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white border border-amber-300 text-amber-900 font-semibold hover:bg-amber-100"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Sign Out Current Customer Account
+            </button>
+          </div>
+        )}
+
         {isAdminMode ? (
           <div className="p-3.5 rounded-lg bg-[#EEF5FC] border border-[#1769AA]/20 text-xs text-slate-700 flex items-start gap-2.5">
             <Lock className="w-4 h-4 text-[#1769AA] shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-[#0F1F2E]">Authorized Admin & Staff Only</p>
-              <p className="mt-0.5">
-                Super Admin (<span className="font-mono font-semibold">{SUPPORT_EMAIL}</span>) or active staff accounts configured in EMD DESK may sign in here.
+              <p className="font-semibold text-[#0F1F2E]">Instant Google Sign-In for Admin</p>
+              <p className="mt-0.5 leading-relaxed">
+                Click the green button below and choose{' '}
+                <span className="font-mono font-semibold text-[#0F1F2E]">{SUPPORT_EMAIL}</span>{' '}
+                (or an active staff Google account). Works immediately with zero password setup.
               </p>
             </div>
           </div>
         ) : (
-          <div className="p-3.5 rounded-lg bg-[#EAF7EE] border border-[#159447]/20 text-xs text-slate-700">
-            Sign in to access your Customer Dashboard right away — browse catalogue, upload Drug Licence/GST, and raise EMD CARE tickets. Admin approval unlocks wholesale order checkout, special rates, GST invoices, and ledger access.
+          <div className="p-3.5 rounded-lg bg-[#EAF7EE] border border-[#159447]/20 text-xs text-slate-700 leading-relaxed">
+            Sign in to access your Customer Dashboard right away — browse products, upload Drug Licence/GST, and raise Support tickets. Admin approval unlocks wholesale checkout, custom rates, GST invoices, and ledger access.
           </div>
         )}
 
         {authError && (
           <div
             role="alert"
-            className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2"
+            className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-start gap-2 leading-relaxed"
           >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{authError}</span>
@@ -153,11 +231,13 @@ export function AuthScreen({ mode, onBackHome, siteContent }: AuthScreenProps) {
           type="button"
           disabled={busy}
           onClick={handleGoogle}
-          className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#159447] hover:bg-[#107638] disabled:opacity-60 rounded-lg transition-colors flex items-center justify-center gap-2"
+          className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#159447] hover:bg-[#107638] disabled:opacity-60 rounded-lg transition-colors flex items-center justify-center gap-2 shadow-xs"
         >
-          <ShieldCheck className="w-4 h-4" />
-          {isAdminMode
-            ? 'Continue with Google (Admin / Staff)'
+          <ShieldCheck className="w-4 h-4 shrink-0" />
+          {busy
+            ? 'Opening Google Sign-In...'
+            : isAdminMode
+            ? `Continue with Google (${SUPPORT_EMAIL})`
             : 'Sign in with Google'}
         </button>
 
@@ -250,16 +330,26 @@ export function AuthScreen({ mode, onBackHome, siteContent }: AuthScreenProps) {
               <label htmlFor="auth-password" className="block text-xs font-medium text-slate-700 mb-1">
                 Password
               </label>
-              <input
-                id="auth-password"
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#159447]"
-                placeholder="Enter password"
-              />
+              <div className="relative">
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full px-3.5 py-2 pr-10 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#159447]"
+                  placeholder="Enter password"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
           )}
 
@@ -286,7 +376,9 @@ export function AuthScreen({ mode, onBackHome, siteContent }: AuthScreenProps) {
         </form>
 
         <p className="text-[11px] text-slate-500 leading-relaxed">
-          Google Sign-In works immediately. To use Email/Password or Password Reset, ensure the Email/Password provider is enabled in Firebase Console under Authentication → Sign-in method.
+          {isAdminMode
+            ? `Recommended: Use "Continue with Google" with ${SUPPORT_EMAIL}. Email/Password sign-in requires the Email/Password provider to be enabled in Firebase Console.`
+            : 'Google Sign-In works immediately. To use Email/Password or Password Reset, ensure the Email/Password provider is enabled in Firebase Console under Authentication → Sign-in method.'}
         </p>
       </div>
     </main>

@@ -161,7 +161,7 @@ export function CustomerEmdCareModule({
       setProofFile(null);
       await onRefresh();
       setView('tickets');
-      onToast(`EMD CARE Ticket ${res.ticketId} registered successfully.`);
+      onToast(`Support Ticket ${res.ticketId} registered successfully.`);
     } finally {
       setSubmitting(false);
     }
@@ -200,7 +200,7 @@ export function CustomerEmdCareModule({
       setReplyFile(null);
       const msgs = await fetchComplaintMessages(selected.id, profile.uid);
       setMessages(msgs);
-      onToast('Reply added to your EMD CARE ticket.');
+      onToast('Reply added to your Support ticket.');
     } finally {
       setSendingReply(false);
     }
@@ -247,7 +247,7 @@ export function CustomerEmdCareModule({
         rating: ratingVal,
         feedbackComment: feedbackComment.trim(),
       });
-      onToast('Thank you for rating EMD CARE support.');
+      onToast('Thank you for rating EMD PHARMA Support.');
     } finally {
       setSavingFeedback(false);
     }
@@ -262,7 +262,7 @@ export function CustomerEmdCareModule({
       {/* Top Action Bar */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold text-[#159447]">EMD CARE Help & Support Management</p>
+          <p className="text-xs font-semibold text-[#159447]">Support · Help & Complaint Management</p>
           <h2 className="text-lg font-bold text-[#0F1F2E]">
             Complaints, Order Support & Resolution Tracker
           </h2>
@@ -299,7 +299,7 @@ export function CustomerEmdCareModule({
       {view === 'raise' ? (
         <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
           <div>
-            <h3 className="text-base font-bold text-[#0F1F2E]">Register a New EMD CARE Complaint</h3>
+            <h3 className="text-base font-bold text-[#0F1F2E]">Register a New Support Complaint</h3>
             <p className="text-xs text-slate-500">
               Select the exact issue category, link an order if applicable, and attach photos or invoice PDFs.
             </p>
@@ -438,11 +438,11 @@ export function CustomerEmdCareModule({
                 disabled={submitting}
                 className="px-5 py-2.5 text-sm font-semibold text-white bg-[#159447] hover:bg-[#107638] disabled:opacity-60 rounded-lg"
               >
-                {submitting ? 'Registering Ticket...' : 'Submit EMD CARE Complaint'}
+                {submitting ? 'Registering Ticket...' : 'Submit Support Complaint'}
               </button>
               <a
                 href={buildWhatsAppSupportUrl(
-                  `Hello EMD CARE, I am ${profile.pharmacyName || profile.displayName} (${profile.email}). I need help with ${category}.`,
+                  `Hello EMD PHARMA Support, I am ${profile.pharmacyName || profile.displayName} (${profile.email}). I need help with ${category}.`,
                   whatsappNum
                 )}
                 target="_blank"
@@ -461,7 +461,7 @@ export function CustomerEmdCareModule({
           <div className="lg:col-span-5 space-y-3">
             {complaints.length === 0 ? (
               <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-3">
-                <p className="text-sm text-slate-600">No EMD CARE complaints raised yet.</p>
+                <p className="text-sm text-slate-600">No support complaints raised yet.</p>
                 <button
                   type="button"
                   onClick={() => setView('raise')}
@@ -522,7 +522,7 @@ export function CustomerEmdCareModule({
                     </p>
                     <a
                       href={buildWhatsAppSupportUrl(
-                        `Hello EMD CARE, following up on Ticket ${selected.ticketId} (${selected.category}): ${selected.subject}`,
+                        `Hello EMD PHARMA Support, following up on Ticket ${selected.ticketId} (${selected.category}): ${selected.subject}`,
                         whatsappNum
                       )}
                       target="_blank"
@@ -606,7 +606,7 @@ export function CustomerEmdCareModule({
                       <p className="text-xs text-slate-500">Loading messages...</p>
                     ) : messages.length === 0 ? (
                       <p className="text-xs text-slate-500">
-                        No replies yet. Our EMD CARE team will respond shortly.
+                        No replies yet. Our Support team will respond shortly.
                       </p>
                     ) : (
                       messages.map((m) => (
@@ -622,7 +622,7 @@ export function CustomerEmdCareModule({
                             <p className="font-bold text-[#0F1F2E]">
                               {m.senderName}{' '}
                               <span className="font-normal text-slate-500">
-                                ({m.senderRole === 'admin' ? 'EMD CARE Support' : 'You'})
+                                ({m.senderRole === 'admin' ? 'Support Team' : 'You'})
                               </span>
                             </p>
                             <span className="text-[10px] text-slate-400">
@@ -653,7 +653,7 @@ export function CustomerEmdCareModule({
                           type="text"
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
-                          placeholder="Reply to EMD CARE support team..."
+                          placeholder="Reply to Support team..."
                           className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg"
                         />
                         <button
@@ -720,7 +720,7 @@ export function CustomerEmdCareModule({
                 {(selected.status === 'RESOLVED' || selected.status === 'CLOSED') && (
                   <div className="border-t border-slate-200 pt-4 space-y-3">
                     <p className="text-xs font-bold text-[#0F1F2E]">
-                      Rate EMD CARE Resolution Experience
+                      Rate Support Resolution Experience
                     </p>
                     {selected.rating && selected.rating > 0 ? (
                       <div className="p-3.5 rounded-lg bg-[#EAF7EE] border border-[#159447]/25 space-y-1 text-xs">

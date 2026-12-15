@@ -83,15 +83,19 @@ function formatFirebaseAuthError(err: unknown): string {
       : '';
   switch (code) {
     case 'auth/popup-closed-by-user':
-      return 'Google Sign-In popup was closed before completing login.';
+      return 'Google Sign-In popup was closed before completing login. Please try again and pick EMDPHARMATEAM@GMAIL.COM for Admin access.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in window is already open. Please close extra popups and click Sign In once.';
     case 'auth/popup-blocked':
-      return 'Sign-in popup was blocked by the browser. Please allow popups for this site and try again.';
+      return 'Sign-in popup was blocked by your browser. Please allow popups for this site and try again.';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not yet authorized in Firebase Authentication (Firebase Console -> Authentication -> Settings -> Authorized domains).';
     case 'auth/operation-not-allowed':
-      return 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication -> Sign-in method -> Email/Password). You can sign in immediately with Google Sign-In.';
+      return 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication -> Sign-in method -> Email/Password). Use "Continue with Google" right above — it works immediately.';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
     case 'auth/user-not-found':
-      return 'Invalid email or password. Please verify your credentials or use Forgot Password.';
+      return 'Invalid email or password. For Admin access, click "Continue with Google (EMDPHARMATEAM@GMAIL.COM)" above — no separate password is required.';
     case 'auth/email-already-in-use':
       return 'An account with this email already exists. Please sign in or reset your password.';
     case 'auth/weak-password':
@@ -259,6 +263,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 drugLicenceDocUrl: String(data.drugLicenceDocUrl ?? ''),
                 gstCertificateUrl: String(data.gstCertificateUrl ?? ''),
                 creditLimit: Number(data.creditLimit ?? 0),
+                specialDiscountEnabled: Boolean(data.specialDiscountEnabled),
+                specialDiscountPercent: Number(data.specialDiscountPercent ?? 0),
                 deletionRequested: Boolean(data.deletionRequested),
                 adminNote: String(data.adminNote ?? ''),
                 createdAt: toIsoString(data.createdAt),
@@ -307,7 +313,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         await signOut(auth);
         setAuthError(
-          'Access Denied: Only the authorized administrator (EMDPHARMATEAM@GMAIL.COM) or an active staff account may sign in to the Admin Panel.'
+          `Access Denied: You signed in with "${email || 'unknown account'}". Please select the authorized Super Admin Google account (EMDPHARMATEAM@GMAIL.COM) or an active staff email configured in Staff Roles.`
         );
         return false;
       }
@@ -336,8 +342,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const trimmedEmail = email.trim();
     try {
       const cred = await signInWithEmailAndPassword(auth, trimmedEmail, password);
-      const isSuper = isAuthorizedAdminEmail(cred.user.email);
+      const signedEmail = cred.user.email || trimmedEmail;
+      const isSuper = isAuthorizedAdminEmail(signedEmail);
+
       if (expectedMode === 'admin') {
+        if (!cred.user.emailVerified) {
+          try {
+            await sendEmailVerification(cred.user);
+          } catch {
+            // Ignore rate limit on resend
+          }
+          setAuthError(
+            `Email verification required for ${signedEmail}. Please verify your email from the link sent to your inbox, or click "Continue with Google" above for instant Admin login.`
+          );
+          return false;
+        }
         if (isSuper) return true;
         const staffDoc = await fetchActiveStaffDocForUser(cred.user);
         if (staffDoc) {
@@ -346,7 +365,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         await signOut(auth);
         setAuthError(
-          'Access Denied: Only EMDPHARMATEAM@GMAIL.COM or an active staff account is authorized to access the Admin Panel.'
+          `Access Denied: "${signedEmail}" is not an authorized Admin or active staff account. Use EMDPHARMATEAM@GMAIL.COM or contact the Super Admin.`
         );
         return false;
       }

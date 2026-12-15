@@ -273,7 +273,7 @@ export async function exportComplaintsReportPdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(16);
   doc.setTextColor(21, 148, 71);
-  doc.text(`${sc.companyName || 'EMD PHARMA'} — EMD CARE Support Report`, 40, 46);
+  doc.text(`${sc.companyName || 'EMD PHARMA'} — Customer Support Report`, 40, 46);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9.5);

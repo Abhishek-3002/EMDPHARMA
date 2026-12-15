@@ -264,7 +264,12 @@
         "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "pharmacyName": { "type": "string", "maxLength": 160 },
-        "customerEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "customerEmail": { "type": "string", "maxLength": 160 },
+        "customerPhone": { "type": "string", "maxLength": 24 },
+        "deliveryAddress": { "type": "string", "maxLength": 400 },
+        "drugLicenceNumber": { "type": "string", "maxLength": 80 },
+        "paymentMode": { "type": "string", "maxLength": 40 },
+        "orderSource": { "type": "string", "enum": ["PORTAL", "EMD_STORE"] },
         "items": { "type": "array" },
         "notes": { "type": "string", "maxLength": 1000 },
         "quotationInfo": { "type": "string", "maxLength": 2000 },
@@ -281,6 +286,18 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["enquiryCode", "customerId", "customerName", "pharmacyName", "customerEmail", "items", "notes", "quotationInfo", "status", "createdAt", "updatedAt"]
+    },
+    "OrderStatusMirror": {
+      "title": "OrderStatusMirror",
+      "description": "Non-PII public order tracking status mirror keyed by enquiryCode.",
+      "type": "object",
+      "properties": {
+        "enquiryCode": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "status": { "type": "string" },
+        "deliveryCity": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enquiryCode", "status", "updatedAt"]
     },
     "Complaint": {
       "title": "Complaint",
@@ -502,7 +519,8 @@
     "/return_requests/{returnId}": { "schema": { "$ref": "#/entities/ReturnRequestRecord" }, "description": "Customer return and expiry claim requests." },
     "/staff_accounts/{staffId}": { "schema": { "$ref": "#/entities/StaffAccount" }, "description": "Role-based staff access accounts." },
     "/connect_enquiries/{enquiryId}": { "schema": { "$ref": "#/entities/ConnectEnquiry" }, "description": "B2B Connect EMD onboarding enquiries." },
-    "/order_enquiries/{orderId}": { "schema": { "$ref": "#/entities/OrderEnquiry" }, "description": "Approved customer product orders with locked pricing." },
+    "/order_enquiries/{orderId}": { "schema": { "$ref": "#/entities/OrderEnquiry" }, "description": "Wholesale product orders submitted via EMD STORE or Customer Portal with locked pricing." },
+    "/order_status/{enquiryCode}": { "schema": { "$ref": "#/entities/OrderStatusMirror" }, "description": "Non-PII public order tracking status keyed by Order ID." },
     "/complaints/{complaintId}": { "schema": { "$ref": "#/entities/Complaint" }, "description": "EMD CARE customer complaint records." },
     "/complaint_internal_notes/{noteId}": { "schema": { "$ref": "#/entities/ComplaintInternalNote" }, "description": "Private staff/admin internal notes inaccessible to customers." },
     "/complaint_audit_logs/{logId}": { "schema": { "$ref": "#/entities/ComplaintAuditEntry" }, "description": "Immutable complaint lifecycle audit trail." },

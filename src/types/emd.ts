@@ -105,6 +105,8 @@ export interface UserProfile {
   drugLicenceDocUrl?: string;
   gstCertificateUrl?: string;
   creditLimit?: number;
+  specialDiscountEnabled?: boolean;
+  specialDiscountPercent?: number;
   deletionRequested: boolean;
   adminNote: string;
   createdAt?: string | null;
@@ -317,6 +319,11 @@ export interface OrderEnquiry {
   customerName: string;
   pharmacyName: string;
   customerEmail: string;
+  customerPhone?: string;
+  deliveryAddress?: string;
+  drugLicenceNumber?: string;
+  paymentMode?: string;
+  orderSource?: 'PORTAL' | 'EMD_STORE';
   items: OrderEnquiryItem[];
   notes: string;
   quotationInfo: string;
@@ -330,6 +337,13 @@ export interface OrderEnquiry {
   taxAmount?: number;
   totalAmount?: number;
   createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface OrderStatusMirror {
+  enquiryCode: string;
+  status: OrderEnquiryStatus;
+  deliveryCity?: string;
   updatedAt?: string | null;
 }
 
@@ -551,6 +565,7 @@ export interface AdminLogEntry {
 
 export type PublicPage =
   | 'home'
+  | 'store'
   | 'about'
   | 'products'
   | 'categories'

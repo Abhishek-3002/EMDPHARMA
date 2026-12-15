@@ -930,7 +930,7 @@ const SECTION_LABELS: Record<HomepageSectionId, string> = {
   services: 'Wholesale Distribution Services',
   categories: 'Product Categories Grid',
   'why-choose': 'Why Choose EMD PHARMA',
-  support: 'EMD CARE Customer Support Strip',
+  support: 'Customer Support & Contact Strip',
 };
 
 export function AdminCmsManager({
@@ -1800,7 +1800,7 @@ export function AdminLogsAndSettings({
       <div className="border-t border-slate-100 pt-4 space-y-2">
         <h3 className="text-sm font-bold text-[#0F1F2E]">Full Firestore Business Backup (JSON)</h3>
         <p className="text-xs text-slate-600">
-          Export customers, categories, products, special pricing, price history, inventory batches, suppliers, purchases, expenses, orders, returns, EMD CARE complaints, ledgers, GST invoices, announcements, and logs for offline archival.
+          Export customers, categories, products, special pricing, price history, inventory batches, suppliers, purchases, expenses, orders, returns, support complaints, ledgers, GST invoices, announcements, and logs for offline archival.
         </p>
         <button
           type="button"

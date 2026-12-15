@@ -17,6 +17,7 @@ interface PublicHeaderProps {
   siteContent: SiteContent;
   lang: LanguageCode;
   onChangeLang: (lang: LanguageCode) => void;
+  storeCartCount?: number;
 }
 
 export function PublicHeader({
@@ -27,13 +28,15 @@ export function PublicHeader({
   siteContent,
   lang,
   onChangeLang,
+  storeCartCount = 0,
 }: PublicHeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems: Array<{ id: PublicPage; label: string }> = [
     { id: 'home', label: t(lang, 'navHome') },
-    { id: 'about', label: t(lang, 'navAbout') },
+    { id: 'store', label: t(lang, 'navStore') },
     { id: 'products', label: t(lang, 'navProducts') },
+    { id: 'about', label: t(lang, 'navAbout') },
     { id: 'connect', label: t(lang, 'navConnect') },
     { id: 'help', label: t(lang, 'navHelp') },
   ];
@@ -72,16 +75,25 @@ export function PublicHeader({
             </a>
           </div>
 
-          <button
-            type="button"
-            data-testid="language-toggle-btn"
-            onClick={() => onChangeLang(lang === 'en' ? 'hi' : 'en')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-white font-semibold whitespace-nowrap shrink-0 transition-colors"
-            aria-label="Switch language between English and Hindi"
-          >
-            <Globe className="w-3 h-3 text-[#7ee3a2]" />
-            <span>{lang === 'en' ? 'EN / हिंदी' : 'हिंदी / EN'}</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigate('admin-login')}
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-semibold whitespace-nowrap shrink-0 transition-colors"
+            >
+              <span>{t(lang, 'adminLogin')}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="language-toggle-btn"
+              onClick={() => onChangeLang(lang === 'en' ? 'hi' : 'en')}
+              className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-white font-semibold whitespace-nowrap shrink-0 transition-colors"
+              aria-label="Switch language between English and Hindi"
+            >
+              <Globe className="w-3 h-3 text-[#7ee3a2]" />
+              <span>{lang === 'en' ? 'EN / हिंदी' : 'हिंदी / EN'}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -107,27 +119,35 @@ export function PublicHeader({
             </span>
           </button>
 
-          {/* Zone 2: 5 clean single-line navigation links */}
+          {/* Zone 2: Clean single-line navigation links */}
           <nav
             aria-label="Main navigation"
-            className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600"
+            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
           >
             {navItems.map((item) => {
               const isActive =
                 activePage === item.id ||
                 (item.id === 'products' && activePage === 'categories');
+              const isStore = item.id === 'store';
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  className={`py-1 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                  className={`py-1 whitespace-nowrap shrink-0 transition-colors border-b-2 inline-flex items-center gap-1.5 ${
                     isActive
-                      ? 'text-[#159447] border-[#159447]'
+                      ? 'text-[#159447] border-[#159447] font-semibold'
+                      : isStore
+                      ? 'text-[#159447] border-transparent hover:border-[#159447] font-semibold'
                       : 'border-transparent hover:text-[#0F1F2E] hover:border-slate-300'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {isStore && storeCartCount > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#159447] text-white leading-none">
+                      {storeCartCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -326,8 +346,13 @@ export function PublicFooter({
           </div>
 
           <div className="md:col-span-4 space-y-3">
-            <h3 className="text-sm font-semibold text-white">EMD CARE & Compliance</h3>
+            <h3 className="text-sm font-semibold text-white">EMD STORE & Support</h3>
             <ul className="space-y-2 text-sm">
+              <li>
+                <button type="button" onClick={() => onNavigate('store')} className="hover:text-white transition-colors font-medium text-[#7ee3a2]">
+                  EMD STORE — Wholesale Ordering
+                </button>
+              </li>
               <li>
                 <button type="button" onClick={() => onNavigate('connect')} className="hover:text-white transition-colors">
                   Connect EMD (Wholesale Onboarding)
@@ -335,7 +360,7 @@ export function PublicFooter({
               </li>
               <li>
                 <button type="button" onClick={() => onNavigate('help')} className="hover:text-white transition-colors">
-                  EMD CARE — Help & Complaint Center
+                  Support — Help & Complaint Center
                 </button>
               </li>
               <li>
@@ -362,24 +387,24 @@ export function PublicFooter({
           </div>
         </div>
 
-        <div className="mt-12 pt-6 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+        <div className="mt-12 pt-6 pb-8 sm:pb-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
           <p>
             © {new Date().getFullYear()} {brandName} — Emerald Medical Distributors, Bikaner & Nokha, Rajasthan, India.
           </p>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-5 sm:pr-28">
             <button
               type="button"
               onClick={() => onChangeLang(lang === 'en' ? 'hi' : 'en')}
-              className="text-xs text-slate-400 hover:text-white transition-colors"
+              className="text-xs text-slate-300 hover:text-white transition-colors"
             >
               {lang === 'en' ? 'हिंदी में देखें' : 'View in English'}
             </button>
             <button
               type="button"
               onClick={() => onNavigate('admin-login')}
-              className="text-xs text-slate-500 hover:text-slate-300 transition-colors"
+              className="text-xs font-semibold text-slate-300 hover:text-[#7ee3a2] transition-colors"
             >
-              Admin Access
+              Admin Login
             </button>
           </div>
         </div>
@@ -397,11 +422,12 @@ interface GlobalSearchModalProps {
 }
 
 const STATIC_PAGES: Array<{ page: PublicPage; title: string; subtitle: string }> = [
+  { page: 'store', title: 'EMD STORE', subtitle: 'B2B wholesale shopping cart, live rates & quick order submission' },
   { page: 'about', title: 'About EMD PHARMA', subtitle: 'Emerald Medical Distributors — Bikaner & Nokha, Rajasthan' },
   { page: 'products', title: 'Product Catalogue', subtitle: 'Search verified wholesale pharmaceuticals & pricing' },
   { page: 'categories', title: 'Product Categories', subtitle: 'Browse therapeutic and dosage groups' },
   { page: 'connect', title: 'Connect EMD', subtitle: 'Register your pharmacy or medical store' },
-  { page: 'help', title: 'EMD CARE Help & Support', subtitle: 'Raise a complaint or track Ticket ID' },
+  { page: 'help', title: 'Support & Help Center', subtitle: 'Raise a complaint or track Ticket ID' },
   { page: 'contact', title: 'Contact Us', subtitle: 'WhatsApp +91 7357204736 · Call +91 8000540156' },
   { page: 'returns', title: 'Return Policy', subtitle: 'Wholesale return & GST credit note rules' },
   { page: 'privacy', title: 'Privacy Policy', subtitle: 'Data handling and licence verification privacy' },

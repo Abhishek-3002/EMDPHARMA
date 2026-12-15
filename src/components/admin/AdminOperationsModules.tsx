@@ -291,6 +291,15 @@ export function AdminOrderEnquiriesManager({
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-mono font-bold text-[#0F1F2E]">{ord.enquiryCode}</p>
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded ${
+                        ord.orderSource === 'EMD_STORE'
+                          ? 'bg-[#EAF7EE] text-[#159447]'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {ord.orderSource === 'EMD_STORE' ? 'EMD STORE' : 'Customer Portal'}
+                    </span>
                     <span className="text-xs font-bold px-2 py-0.5 rounded bg-[#EEF5FC] text-[#1769AA]">
                       {ord.status.replace(/_/g, ' ')}
                     </span>
@@ -300,13 +309,27 @@ export function AdminOrderEnquiriesManager({
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    {ord.pharmacyName || ord.customerName} ({ord.customerEmail})
+                  <p className="text-xs text-slate-700 mt-1">
+                    <strong>{ord.pharmacyName || ord.customerName}</strong>
+                    {ord.pharmacyName && ord.customerName ? ` (${ord.customerName})` : ''}
+                    {ord.customerPhone ? ` · Ph: ${ord.customerPhone}` : ''}
+                    {ord.customerEmail ? ` · ${ord.customerEmail}` : ''}
                   </p>
-                  {(ord.deliveryCity || ord.deliveryPincode) && (
-                    <p className="text-xs text-slate-500 inline-flex items-center gap-1 mt-0.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#159447]" />
-                      Zone: {ord.deliveryCity || '—'} {ord.deliveryPincode ? `(${ord.deliveryPincode})` : ''}
+                  {(ord.deliveryCity || ord.deliveryPincode || ord.deliveryAddress) && (
+                    <p className="text-xs text-slate-500 flex flex-wrap items-center gap-1 mt-0.5">
+                      <MapPin className="w-3.5 h-3.5 text-[#159447] shrink-0" />
+                      <span>
+                        {ord.deliveryCity || '—'}
+                        {ord.deliveryPincode ? ` (${ord.deliveryPincode})` : ''}
+                        {ord.deliveryAddress ? ` — ${ord.deliveryAddress}` : ''}
+                      </span>
+                    </p>
+                  )}
+                  {(ord.drugLicenceNumber || ord.paymentMode) && (
+                    <p className="text-[11px] font-mono text-slate-500 mt-0.5">
+                      {ord.drugLicenceNumber ? `DL: ${ord.drugLicenceNumber}` : ''}
+                      {ord.drugLicenceNumber && ord.paymentMode ? ' · ' : ''}
+                      {ord.paymentMode ? `Payment: ${ord.paymentMode}` : ''}
                     </p>
                   )}
                 </div>

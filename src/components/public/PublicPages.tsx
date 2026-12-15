@@ -88,7 +88,7 @@ const SERVICES = [
   },
   {
     num: '04.',
-    title: 'EMD CARE — Dedicated Complaint & SLA Support',
+    title: 'Support — Dedicated Complaint & SLA Desk',
     body: 'Structured complaint resolution across 9 support categories with unique Ticket IDs, SLA deadlines, WhatsApp (+91 7357204736), and Call (+91 8000540156) escalation.',
   },
 ];
@@ -393,25 +393,25 @@ export function PublicPages({
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <button
                       type="button"
-                      onClick={() => onNavigate('products')}
+                      onClick={() => onNavigate('store')}
                       className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#159447] hover:bg-[#107638] rounded-lg transition-colors whitespace-nowrap shadow-xs"
                     >
-                      {t(lang, 'exploreProducts')}
+                      {t(lang, 'openStore')}
                       <ArrowRight className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
-                      onClick={() => onNavigate('connect')}
+                      onClick={() => onNavigate('products')}
                       className="px-5 py-3 text-sm font-semibold text-[#1769AA] bg-[#EEF5FC] hover:bg-[#ddebfa] rounded-lg transition-colors whitespace-nowrap"
                     >
-                      {t(lang, 'connectWithEmd')}
+                      {t(lang, 'exploreProducts')}
                     </button>
                     <button
                       type="button"
-                      onClick={() => onNavigate('customer-login')}
+                      onClick={() => onNavigate('connect')}
                       className="px-5 py-3 text-sm font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
                     >
-                      {t(lang, 'customerLogin')}
+                      {t(lang, 'connectWithEmd')}
                     </button>
                   </div>
 
@@ -639,7 +639,7 @@ export function PublicPages({
                     Batch Accuracy & GST Billing
                   </h3>
                   <p className="text-sm text-slate-600 leading-relaxed">
-                    Every GST invoice, batch expiry record, payment entry, and EMD CARE ticket maintains a permanent audit trail with zero fabricated figures.
+                    Every GST invoice, batch expiry record, payment entry, and Support ticket maintains a permanent audit trail with zero fabricated figures.
                   </p>
                 </div>
                 <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
@@ -664,12 +664,12 @@ export function PublicPages({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
                 <div className="lg:col-span-6 space-y-6">
                   <div className="space-y-2">
-                    <p className="text-sm font-semibold text-[#159447]">EMD CARE · Customer Support & Contact</p>
+                    <p className="text-sm font-semibold text-[#159447]">Customer Support & Contact</p>
                     <h2 className="text-3xl font-bold tracking-tight text-[#0F1F2E]">
                       Connect Directly with Emerald Medical Distributors
                     </h2>
                     <p className="text-sm text-slate-600 leading-relaxed">
-                      Reach our wholesale distribution desk for onboarding, availability enquiries, GST billing, or EMD CARE complaint support.
+                      Reach our wholesale distribution desk for onboarding, availability enquiries, GST billing, or customer complaint support.
                     </p>
                   </div>
 
@@ -710,7 +710,7 @@ export function PublicPages({
                       onClick={() => onNavigate('help')}
                       className="px-5 py-2.5 text-sm font-semibold text-white bg-[#159447] hover:bg-[#107638] rounded-lg transition-colors"
                     >
-                      Open EMD CARE Desk
+                      Open Support Desk
                     </button>
                     <a
                       href={buildWhatsAppSupportUrl('Hello EMD PHARMA, I have a wholesale distribution enquiry.', whatsappNum)}
@@ -801,7 +801,7 @@ export function PublicPages({
               EMD PHARMA operates strictly as a B2B pharmaceutical wholesale distributor serving Bikaner and Nokha, Rajasthan. We supply only verified retail pharmacies, hospital pharmacies, clinics, and authorized sub-distributors holding valid Drug Licences.
             </p>
             <p className="text-sm text-slate-600 leading-relaxed">
-              Our platform combines verified wholesale product discovery, dynamic pricing, GST invoicing, batch-wise stock management, and EMD CARE complaint tracking.
+              Our platform combines verified wholesale product discovery via EMD STORE, dynamic pricing, GST invoicing, batch-wise stock management, and dedicated Support complaint tracking.
             </p>
           </div>
           <div className="space-y-3">
@@ -1106,7 +1106,7 @@ export function PublicPages({
     return (
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-10">
         <div className="space-y-2 border-b border-slate-200 pb-6">
-          <p className="text-sm font-semibold text-[#159447]">EMD CARE · Help & Support Management System</p>
+          <p className="text-sm font-semibold text-[#159447]">Support · Help & Complaint Management System</p>
           <h1 className="text-3xl font-bold tracking-tight text-[#0F1F2E]">
             Customer Support & Complaint Resolution Desk
           </h1>
@@ -1117,12 +1117,12 @@ export function PublicPages({
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-5">
-            <h2 className="text-lg font-bold text-[#0F1F2E]">Raise an EMD CARE Complaint</h2>
+            <h2 className="text-lg font-bold text-[#0F1F2E]">Raise a Support Complaint</h2>
             {helpResult ? (
               <div className="p-5 rounded-xl bg-[#EAF7EE] border border-[#159447]/30 space-y-3">
                 <div className="flex items-center gap-2 text-[#159447] font-bold text-sm">
                   <CheckCircle2 className="w-5 h-5" />
-                  EMD CARE Ticket Registered: <span className="font-mono">{helpResult.ticketId}</span>
+                  Support Ticket Registered: <span className="font-mono">{helpResult.ticketId}</span>
                 </div>
                 <p className="text-xs text-slate-700">{helpResult.emailMessage}</p>
                 <div className="flex flex-wrap gap-2">
@@ -1323,7 +1323,7 @@ export function PublicPages({
                   disabled={helpBusy}
                   className="px-5 py-2.5 text-sm font-semibold text-white bg-[#159447] hover:bg-[#107638] disabled:opacity-60 rounded-lg"
                 >
-                  {helpBusy ? 'Registering Ticket...' : 'Submit EMD CARE Complaint'}
+                  {helpBusy ? 'Registering Ticket...' : 'Submit Support Complaint'}
                 </button>
               </form>
             )}
@@ -1333,7 +1333,7 @@ export function PublicPages({
             <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
               <h2 className="text-lg font-bold text-[#0F1F2E]">Track Complaint Status</h2>
               <p className="text-xs text-slate-600">
-                Enter your EMD CARE Ticket ID (e.g. <span className="font-mono">EMD-CARE-...</span>) to view live progress. Signed-in customers can also reply, reopen resolved tickets, and rate resolution inside their portal.
+                Enter your Support Ticket ID (e.g. <span className="font-mono">EMD-CARE-...</span>) to view live progress. Signed-in customers can also reply, reopen resolved tickets, and rate resolution inside their portal.
               </p>
               <form onSubmit={handleTrackTicket} className="flex gap-2">
                 <input
@@ -1390,13 +1390,13 @@ export function PublicPages({
               )}
               {trackMissing && (
                 <p className="text-xs text-slate-600">
-                  No ticket found with that ID. Verify the spelling or contact EMD CARE on WhatsApp ({whatsappNum}).
+                  No ticket found with that ID. Verify the spelling or contact Support on WhatsApp ({whatsappNum}).
                 </p>
               )}
             </div>
 
             <div className="bg-[#EAF7EE]/65 border border-[#159447]/25 rounded-xl p-6 space-y-3">
-              <h3 className="text-base font-bold text-[#0F1F2E]">Direct EMD CARE Channels</h3>
+              <h3 className="text-base font-bold text-[#0F1F2E]">Direct Support Channels</h3>
               <p className="text-sm text-slate-700">
                 WhatsApp Support: <strong className="tabular-nums">{whatsappNum}</strong>
               </p>
@@ -1409,7 +1409,7 @@ export function PublicPages({
               <p className="text-xs text-slate-600">{siteContent.supportHours}</p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <a
-                  href={buildWhatsAppSupportUrl('Hello EMD CARE Support Desk, I need help.', whatsappNum)}
+                  href={buildWhatsAppSupportUrl('Hello EMD PHARMA Support Desk, I need help.', whatsappNum)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#159447] hover:bg-[#107638] rounded-lg"
@@ -1441,7 +1441,7 @@ export function PublicPages({
             Emerald Medical Distributors — Bikaner & Nokha
           </h1>
           <p className="text-sm text-slate-600 max-w-2xl">
-            Reach out for wholesale pharmaceutical distribution enquiries, pharmacy account verification, GST billing, or EMD CARE support.
+            Reach out for wholesale pharmaceutical distribution enquiries, pharmacy account verification, GST billing, or customer support.
           </p>
         </div>
 
@@ -1491,7 +1491,7 @@ export function PublicPages({
         <div className="space-y-4 text-sm text-slate-700 leading-relaxed bg-white border border-slate-200 rounded-xl p-6">
           <p>{siteContent.returnPolicyBody}</p>
           <p className="text-xs text-slate-500">
-            For damaged, wrong-product, or near-expiry batch complaints, submit a request through your Customer Portal or EMD CARE Help Desk ({whatsappNum} / {siteContent.contactEmail}).
+            For damaged, wrong-product, or near-expiry batch complaints, submit a request through your Customer Portal or Support Desk ({whatsappNum} / {siteContent.contactEmail}).
           </p>
         </div>
       </main>
@@ -1507,11 +1507,11 @@ export function PublicPages({
           <p>{siteContent.privacyBody}</p>
           <h2 className="text-base font-bold text-[#0F1F2E] pt-2">1. Information Collected</h2>
           <p>
-            When you sign in via Google Authentication or submit a Connect EMD / EMD CARE form, we collect your name, email address, phone number, pharmacy name, address, Drug Licence Number, and optional GSTIN strictly for B2B verification, GST invoicing, and support resolution.
+            When you sign in via Google Authentication or submit a Connect EMD, EMD STORE, or Support form, we collect your name, email address, phone number, pharmacy name, address, Drug Licence Number, and optional GSTIN strictly for B2B verification, GST invoicing, and support resolution.
           </p>
           <h2 className="text-base font-bold text-[#0F1F2E] pt-2">2. Access Isolation & Security</h2>
           <p>
-            Customer records, wholesale orders, financial ledger entries, uploaded tax invoices, and EMD CARE support threads are protected by Firebase Authentication and Firestore Security Rules. Each customer can view only their own records; private staff internal notes are never exposed to customers.
+            Customer records, wholesale orders, financial ledger entries, uploaded tax invoices, and Support threads are protected by Firebase Authentication and Firestore Security Rules. Each customer can view only their own records; private staff internal notes are never exposed to customers.
           </p>
           <h2 className="text-base font-bold text-[#0F1F2E] pt-2">3. Account Deletion & Corrections</h2>
           <p>
@@ -1539,7 +1539,7 @@ export function PublicPages({
         </p>
         <h2 className="text-base font-bold text-[#0F1F2E] pt-2">3. Invoices, Credit Notes & Support</h2>
         <p>
-          Only verified GST invoices and Credit Notes issued by authorized EMD PHARMA personnel are binding. Report any discrepancy via EMD CARE ({whatsappNum} / {callNum} / {siteContent.contactEmail}).
+          Only verified GST invoices and Credit Notes issued by authorized EMD PHARMA personnel are binding. Report any discrepancy via Support ({whatsappNum} / {callNum} / {siteContent.contactEmail}).
         </p>
       </div>
     </main>

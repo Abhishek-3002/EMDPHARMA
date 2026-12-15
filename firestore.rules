@@ -99,6 +99,7 @@ service cloud.firestore {
           'pharmacyName', 'ownerName', 'phone', 'city', 'address',
           'drugLicenceNumber', 'gstNumber', 'businessType',
           'drugLicenceDocUrl', 'gstCertificateUrl', 'creditLimit',
+          'specialDiscountEnabled', 'specialDiscountPercent',
           'deletionRequested', 'adminNote', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
@@ -118,6 +119,8 @@ service cloud.firestore {
         && (!('drugLicenceDocUrl' in data) || isValidString(data.drugLicenceDocUrl, 0, 600))
         && (!('gstCertificateUrl' in data) || isValidString(data.gstCertificateUrl, 0, 600))
         && (!('creditLimit' in data) || (data.creditLimit is number && data.creditLimit >= 0))
+        && (!('specialDiscountEnabled' in data) || data.specialDiscountEnabled is bool)
+        && (!('specialDiscountPercent' in data) || (data.specialDiscountPercent is number && data.specialDiscountPercent >= 0 && data.specialDiscountPercent <= 15))
         && data.deletionRequested is bool
         && isValidString(data.adminNote, 0, 500)
         && data.createdAt is timestamp
@@ -215,7 +218,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'enquiryCode', 'customerId', 'customerName', 'pharmacyName',
-          'customerEmail', 'items', 'notes', 'quotationInfo', 'status',
+          'customerEmail', 'customerPhone', 'deliveryAddress',
+          'drugLicenceNumber', 'paymentMode', 'orderSource',
+          'items', 'notes', 'quotationInfo', 'status',
           'deliveryCity', 'deliveryPincode', 'assignedDeliveryStaff',
           'syncedToErp', 'invoiceGenerated', 'subtotalAmount', 'taxAmount',
           'totalAmount', 'createdAt', 'updatedAt'
@@ -224,7 +229,12 @@ service cloud.firestore {
         && isValidId(data.customerId)
         && isValidString(data.customerName, 1, 120)
         && isValidString(data.pharmacyName, 0, 160)
-        && isValidString(data.customerEmail, 3, 160)
+        && isValidString(data.customerEmail, 0, 160)
+        && (!('customerPhone' in data) || isValidString(data.customerPhone, 0, 24))
+        && (!('deliveryAddress' in data) || isValidString(data.deliveryAddress, 0, 400))
+        && (!('drugLicenceNumber' in data) || isValidString(data.drugLicenceNumber, 0, 80))
+        && (!('paymentMode' in data) || isValidString(data.paymentMode, 0, 40))
+        && (!('orderSource' in data) || data.orderSource in ['PORTAL', 'EMD_STORE'])
         && data.items is list
         && data.items.size() >= 1
         && data.items.size() <= 50
@@ -248,6 +258,19 @@ service cloud.firestore {
         && (!('taxAmount' in data) || (data.taxAmount is number && data.taxAmount >= 0))
         && (!('totalAmount' in data) || (data.totalAmount is number && data.totalAmount >= 0))
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderStatus(data) {
+      return data.keys().hasAll(['enquiryCode', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['enquiryCode', 'status', 'deliveryCity', 'updatedAt'])
+        && isValidId(data.enquiryCode)
+        && data.status in [
+          'NEW', 'REVIEWING', 'QUOTED', 'APPROVED', 'PROCESSING',
+          'PACKED', 'DISPATCHED', 'OUT_FOR_DELIVERY', 'CONFIRMED',
+          'DELIVERED', 'COMPLETED', 'CANCELLED', 'RETURN_REQUESTED'
+        ]
+        && (!('deliveryCity' in data) || isValidString(data.deliveryCity, 0, 80))
         && data.updatedAt is timestamp;
     }
 
@@ -710,7 +733,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdminOrModule('customers') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'creditLimit', 'deletionRequested', 'updatedAt']))
+          (isAdminOrModule('customers') && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'creditLimit', 'specialDiscountEnabled', 'specialDiscountPercent', 'deletionRequested', 'updatedAt']))
           || (
             isOwner(userId)
             && existing().status != 'BLOCKED'
@@ -903,16 +926,18 @@ service cloud.firestore {
     }
 
     match /order_enquiries/{orderId} {
-      allow get: if isValidId(orderId) && (isAdminOrModule('order-enquiries') || (isApprovedCustomer() && existing().customerId == request.auth.uid));
-      allow list: if isAdminOrModule('order-enquiries') || (isApprovedCustomer() && existing().customerId == request.auth.uid);
+      allow get: if isValidId(orderId) && (isAdminOrModule('order-enquiries') || (isEmailVerified() && existing().customerId == request.auth.uid));
+      allow list: if isAdminOrModule('order-enquiries') || (isEmailVerified() && existing().customerId == request.auth.uid);
       allow create: if isValidId(orderId)
         && isValidOrderEnquiry(incoming())
-        && isApprovedCustomer()
-        && incoming().customerId == request.auth.uid
         && incoming().status == 'NEW'
         && incoming().quotationInfo == ''
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          (isEmailVerified() && incoming().customerId == request.auth.uid)
+          || (!isSignedIn() && incoming().customerId == 'EMD_STORE_GUEST')
+        );
       allow update: if isValidId(orderId)
         && isValidOrderEnquiry(incoming())
         && incoming().customerId == existing().customerId
@@ -922,7 +947,7 @@ service cloud.firestore {
         && (
           isAdminOrModule('order-enquiries')
           || (
-            isApprovedCustomer()
+            isEmailVerified()
             && existing().customerId == request.auth.uid
             && existing().status == 'NEW'
             && incoming().status == 'CANCELLED'
@@ -930,6 +955,22 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(orderId) && isOwnerAdmin();
+    }
+
+    match /order_status/{enquiryCode} {
+      allow get: if isValidId(enquiryCode);
+      allow list: if false;
+      allow create: if isValidId(enquiryCode)
+        && isValidOrderStatus(incoming())
+        && incoming().enquiryCode == enquiryCode
+        && incoming().status == 'NEW'
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(enquiryCode)
+        && isAdminOrModule('order-enquiries')
+        && isValidOrderStatus(incoming())
+        && incoming().enquiryCode == enquiryCode
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(enquiryCode) && isOwnerAdmin();
     }
 
     // -------------------------------------------------------------------------

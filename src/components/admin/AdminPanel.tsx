@@ -138,7 +138,7 @@ const ADMIN_NAV: Array<{
   { id: 'connect-enquiries', label: 'Connect EMD Leads', icon: Link2 },
   { id: 'order-enquiries', label: 'Wholesale Orders', icon: ClipboardList },
   { id: 'returns', label: 'Return Requests', icon: RotateCcw },
-  { id: 'complaints', label: 'EMD CARE Support', icon: MessageSquare },
+  { id: 'complaints', label: 'Support Desk', icon: MessageSquare },
   { id: 'ledger', label: 'Customer Ledger', icon: BookOpen },
   { id: 'invoices', label: 'GST Tax Invoices', icon: FileText },
   { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -192,6 +192,9 @@ export function AdminPanel({
   const [customerStatusFilter, setCustomerStatusFilter] = useState<string>('');
   const [noteByUid, setNoteByUid] = useState<Record<string, string>>({});
   const [creditLimitByUid, setCreditLimitByUid] = useState<Record<string, string>>({});
+  const [specialDiscountByUid, setSpecialDiscountByUid] = useState<
+    Record<string, { enabled: boolean; percent: number }>
+  >({});
   const [selectedCustomer, setSelectedCustomer] = useState<UserProfile | null>(null);
   const [busyUid, setBusyUid] = useState<string | null>(null);
 
@@ -351,13 +354,27 @@ export function AdminPanel({
         rawCredit !== undefined && rawCredit !== ''
           ? Math.max(0, Number(rawCredit) || 0)
           : undefined;
-      await adminUpdateCustomerStatus(customer.uid, nextStatus, note, adminEmail, creditNum);
+      const specDisc = specialDiscountByUid[customer.uid];
+      await adminUpdateCustomerStatus(
+        customer.uid,
+        nextStatus,
+        note,
+        adminEmail,
+        creditNum,
+        specDisc
+      );
       await loadAllAdminData();
       if (selectedCustomer?.uid === customer.uid) {
         setSelectedCustomer({
           ...customer,
           status: nextStatus,
           adminNote: note,
+          ...(specDisc !== undefined
+            ? {
+                specialDiscountEnabled: specDisc.enabled && specDisc.percent > 0,
+                specialDiscountPercent: specDisc.enabled ? specDisc.percent : 0,
+              }
+            : {}),
           creditLimit: creditNum !== undefined ? creditNum : customer.creditLimit,
         });
       }
@@ -663,7 +680,7 @@ export function AdminPanel({
                     tone: 'text-orange-700',
                   },
                   {
-                    label: 'EMD CARE Open / Overdue',
+                    label: 'Support Open / Overdue',
                     value: `${stats.openComplaints} / ${stats.overdueComplaints}`,
                     tone: stats.overdueComplaints > 0 ? 'text-red-700' : 'text-amber-700',
                   },
@@ -801,6 +818,10 @@ export function AdminPanel({
                   {filteredCustomers.map((c) => {
                     const noteVal = noteByUid[c.uid] ?? c.adminNote;
                     const creditVal = creditLimitByUid[c.uid] ?? String(c.creditLimit ?? 0);
+                    const specialDiscVal = specialDiscountByUid[c.uid] ?? {
+                      enabled: Boolean(c.specialDiscountEnabled),
+                      percent: Number(c.specialDiscountPercent ?? 15) || 15,
+                    };
                     return (
                       <div
                         key={c.uid}
@@ -841,6 +862,9 @@ export function AdminPanel({
                                 {c.drugLicenceNumber ? `DL: ${c.drugLicenceNumber}` : 'DL: Pending'}{' '}
                                 {c.gstNumber ? `· GST: ${c.gstNumber}` : ''}{' '}
                                 · Credit Limit: {formatCurrencyINR(c.creditLimit ?? 0)}
+                                {c.specialDiscountEnabled && (c.specialDiscountPercent || 0) > 0
+                                  ? ` · Special Discount: ${c.specialDiscountPercent}%`
+                                  : ''}
                               </p>
                             </div>
                           </div>
@@ -893,7 +917,7 @@ export function AdminPanel({
                                 onClick={() => void handleCustomerStatusChange(c, 'APPROVED')}
                                 className="px-3 py-1.5 text-xs font-semibold text-[#1769AA] bg-[#EEF5FC] rounded-lg"
                               >
-                                Save Limit
+                                Save Limit & Discount
                               </button>
                             )}
                             {c.status !== 'REJECTED' && (
@@ -918,6 +942,48 @@ export function AdminPanel({
                             )}
                           </div>
                         </div>
+
+                        {/* Optional Admin-Controlled Special Customer Discount (Max 15%, Non-Stacking) */}
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 bg-slate-50/70 -mx-5 -mb-3 px-5 py-2.5 rounded-b-xl text-xs">
+                          <label className="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={specialDiscVal.enabled}
+                              onChange={(e) =>
+                                setSpecialDiscountByUid({
+                                  ...specialDiscountByUid,
+                                  [c.uid]: {
+                                    enabled: e.target.checked,
+                                    percent: specialDiscVal.percent || 15,
+                                  },
+                                })
+                              }
+                            />
+                            Optional Special Customer Discount (Admin Only · Disabled by Default)
+                          </label>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-slate-500">Rate (0–15%, non-stacking):</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={15}
+                              step={1}
+                              disabled={!specialDiscVal.enabled}
+                              value={specialDiscVal.enabled ? specialDiscVal.percent : 0}
+                              onChange={(e) =>
+                                setSpecialDiscountByUid({
+                                  ...specialDiscountByUid,
+                                  [c.uid]: {
+                                    enabled: true,
+                                    percent: Math.max(0, Math.min(15, Number(e.target.value) || 0)),
+                                  },
+                                })
+                              }
+                              className="w-16 px-2 py-1 text-xs font-mono border border-slate-300 bg-white disabled:bg-slate-100 rounded-md"
+                            />
+                            <span className="text-xs font-semibold text-slate-600">%</span>
+                          </div>
+                        </div>
                       </div>
                     );
                   })}
@@ -934,7 +1000,7 @@ export function AdminPanel({
                   Pending Wholesale Customer Approvals ({pendingQueue.length})
                 </h2>
                 <p className="text-xs text-slate-600">
-                  Pending customers can open their dashboard immediately to upload Drug Licence/GST KYC and use EMD CARE, while wholesale ordering, special pricing, ledger, and GST invoices unlock automatically once approved here.
+                  Pending customers can open their dashboard immediately to upload Drug Licence/GST KYC and use Support, while wholesale ordering, special pricing, ledger, and GST invoices unlock automatically once approved here.
                 </p>
               </div>
               {pendingQueue.length === 0 ? (
@@ -1292,7 +1358,7 @@ export function AdminPanel({
                 </p>
               </div>
               <div>
-                <p className="text-slate-500">EMD CARE</p>
+                <p className="text-slate-500">Support</p>
                 <p className="font-mono font-bold text-base tabular-nums">
                   {selectedCustomerDetails.complaints.length}
                 </p>

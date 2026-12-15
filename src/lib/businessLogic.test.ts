@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   analyzeInventoryBatches,
+  BRAND_IMAGES,
   buildAnalyticsData,
   buildEmdCareAnalytics,
+  buildStoreOrderWhatsAppMessage,
   calculateGstInvoiceTotals,
   canAccessCustomerDashboard,
   canStaffAccessModule,
@@ -13,11 +15,13 @@ import {
   computeLedgerSummary,
   evaluateComplaintSla,
   exportProductsToCsv,
+  generateEnquiryCode,
   isAuthorizedAdminEmail,
   parseProductsCsv,
   resolveEffectiveProductPrice,
   sanitizeExternalUrl,
   STAFF_ROLE_PRESETS,
+  t,
   validateComplaintInput,
   validateComplaintStatusChange,
   validateConnectEnquiryInput,
@@ -566,3 +570,58 @@ test('analytics builds real database-only aggregations without fake data', () =>
   assert.equal(analytics.topEnquiredProducts[0].sku, 'SKU-1');
   assert.equal(analytics.topEnquiredProducts[0].totalQuantity, 25);
 });
+
+test('optional 15% special customer discount never stacks with product discount and respects special price override', () => {
+  const prod = {
+    mrp: 200,
+    purchasePrice: 90,
+    wholesalePrice: 100,
+    discountPercent: 10,
+    gstPercent: 12,
+  };
+
+  // Non-stacking: product 10% + special customer 15% -> applies single highest 15% (NOT 25%)
+  const withSpecialCust = resolveEffectiveProductPrice(prod, null, 25, 15);
+  assert.equal(withSpecialCust.appliedDiscountPercent, 15);
+  assert.equal(withSpecialCust.effectiveUnitPrice, 85);
+  assert.equal(withSpecialCust.isSpecialCustomerRate, true);
+
+  // Disabled by default (0%) keeps standard product discount 10%
+  const defaultNoSpecial = resolveEffectiveProductPrice(prod, null, 25, 0);
+  assert.equal(defaultNoSpecial.appliedDiscountPercent, 10);
+  assert.equal(defaultNoSpecial.effectiveUnitPrice, 90);
+  assert.equal(defaultNoSpecial.isSpecialCustomerRate, false);
+
+  // Product-specific negotiated price always wins over percentage discounts
+  const customPrice = resolveEffectiveProductPrice(prod, { specialPrice: 82 }, 25, 15);
+  assert.equal(customPrice.effectiveUnitPrice, 82);
+  assert.equal(customPrice.appliedDiscountPercent, 0);
+  assert.equal(customPrice.isSpecialCustomerRate, true);
+});
+
+test('EMD STORE order code, WhatsApp summary, Support labels, and EMD PHARMA support image are properly configured', () => {
+  const code = generateEnquiryCode(new Date('2026-12-15T10:00:00Z'), 'EMD-STR');
+  assert.match(code, /^EMD-STR-261215-[A-Z0-9]{4}$/);
+
+  const msg = buildStoreOrderWhatsAppMessage({
+    orderCode: code,
+    customerName: 'Ramesh Sharma',
+    pharmacyName: 'Shree Ganesh Medical',
+    phone: '9876543210',
+    deliveryCity: 'Bikaner, Rajasthan',
+    deliveryPincode: '334001',
+    totalAmount: 1120,
+    itemCount: 2,
+    itemsSummary: 'Paracetamol 650 × 10',
+  });
+  assert.match(msg, /EMD STORE/);
+  assert.match(msg, new RegExp(code));
+  assert.match(msg, /Shree Ganesh Medical/);
+  assert.match(msg, /1120\.00/);
+
+  assert.equal(t('en', 'navHelp'), 'Support');
+  assert.equal(t('en', 'navStore'), 'EMD STORE');
+  assert.match(BRAND_IMAGES.support, /support_emd_pharma_desk/);
+  assert.doesNotMatch(BRAND_IMAGES.support, /support_b2b_partnership/);
+});
+

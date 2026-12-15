@@ -235,7 +235,7 @@ export function AdminEmdCareModule({
       setSelected(updatedTicket);
       const audits = await fetchComplaintAuditLogs(selected.id).catch(() => [] as ComplaintAuditEntry[]);
       setAuditLogs(audits);
-      onToast(`Updated EMD CARE ticket ${selected.ticketId} (${status.replace(/_/g, ' ')}).`);
+      onToast(`Updated Support ticket ${selected.ticketId} (${status.replace(/_/g, ' ')}).`);
     } finally {
       setBusy(false);
     }
@@ -264,7 +264,7 @@ export function AdminEmdCareModule({
           complaintOwnerId: selected.customerId,
           senderId: adminUid,
           senderRole: 'admin',
-          senderName: isSuperAdmin ? 'EMD CARE Support Team' : adminEmail,
+          senderName: isSuperAdmin ? 'EMD PHARMA Support Team' : adminEmail,
           senderEmail: adminEmail,
           message: replyText.trim(),
           attachmentName,
@@ -320,7 +320,7 @@ export function AdminEmdCareModule({
             }`}
           >
             <MessageSquare className="w-3.5 h-3.5" />
-            EMD CARE Tickets Desk ({complaints.length})
+            Support Tickets Desk ({complaints.length})
           </button>
           <button
             type="button"
@@ -340,7 +340,7 @@ export function AdminEmdCareModule({
             onClick={() => {
               const csv = exportComplaintsToCsv(filteredComplaints);
               downloadTextFile(
-                `emd-care-complaints-${new Date().toISOString().slice(0, 10)}.csv`,
+                `emd-support-complaints-${new Date().toISOString().slice(0, 10)}.csv`,
                 csv,
                 'text/csv;charset=utf-8'
               );
@@ -355,7 +355,7 @@ export function AdminEmdCareModule({
             type="button"
             onClick={() => {
               void exportComplaintsReportPdf(filteredComplaints, siteContent);
-              onToast('Downloaded EMD CARE PDF Report.');
+              onToast('Downloaded Support PDF Report.');
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1769AA] rounded-lg"
           >
@@ -371,7 +371,7 @@ export function AdminEmdCareModule({
           <div className="flex items-center gap-2.5 text-xs text-red-900">
             <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
             <span>
-              <strong>EMD CARE SLA Alert:</strong> {analytics.urgentOpenCount} Urgent open ticket(s) ·{' '}
+              <strong>Support SLA Alert:</strong> {analytics.urgentOpenCount} Urgent open ticket(s) ·{' '}
               {analytics.overdueCount} Overdue SLA ticket(s) · {analytics.escalatedCount} Escalated.
             </span>
           </div>
@@ -448,7 +448,7 @@ export function AdminEmdCareModule({
             <div className="lg:col-span-5 space-y-2.5 max-h-[760px] overflow-y-auto pr-1">
               {filteredComplaints.length === 0 ? (
                 <div className="bg-white border border-slate-200 rounded-xl p-6 text-sm text-slate-500">
-                  No EMD CARE complaints match your filters.
+                  No support complaints match your filters.
                 </div>
               ) : (
                 filteredComplaints.map((c) => {
@@ -513,7 +513,7 @@ export function AdminEmdCareModule({
             <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-5">
               {!selected ? (
                 <p className="text-sm text-slate-500 py-10 text-center">
-                  Select an EMD CARE ticket from the left to assign staff, update status, reply to the customer, or add private internal notes.
+                  Select a Support ticket from the left to assign staff, update status, reply to the customer, or add private internal notes.
                 </p>
               ) : (
                 <>
@@ -533,7 +533,7 @@ export function AdminEmdCareModule({
                           href={
                             lastWhatsappUrl ||
                             buildWhatsAppSupportUrl(
-                              `EMD CARE Update (${selected.ticketId}): Your complaint "${selected.subject}" is currently ${selected.status.replace(/_/g, ' ')}.`,
+                              `EMD PHARMA Support Update (${selected.ticketId}): Your complaint "${selected.subject}" is currently ${selected.status.replace(/_/g, ' ')}.`,
                               selected.phone || undefined
                             )
                           }
@@ -855,14 +855,14 @@ export function AdminEmdCareModule({
 
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
             <h3 className="text-sm font-bold text-[#0F1F2E]">
-              Configurable EMD CARE SLA Deadlines (Hours)
+              Configurable Support SLA Deadlines (Hours)
             </h3>
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
                 await saveSiteContent({ ...siteContent, ...slaForm }, adminEmail);
                 await onSavedSiteContent();
-                onToast('EMD CARE SLA response and resolution deadlines saved.');
+                onToast('Support SLA response and resolution deadlines saved.');
               }}
               className="grid grid-cols-2 md:grid-cols-6 gap-3 items-end"
             >

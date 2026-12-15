@@ -7,6 +7,7 @@ import {
   PublicHeader,
 } from './components/public/PublicHeaderFooter';
 import { PublicPages } from './components/public/PublicPages';
+import { EmdStorePage } from './components/public/EmdStorePage';
 import { FloatingHelpDrawer } from './components/public/FloatingHelpDrawer';
 import {
   AuthScreen,
@@ -37,6 +38,7 @@ type PortalView = 'public' | 'customer' | 'admin';
 
 const VALID_PUBLIC_PAGES: PublicPage[] = [
   'home',
+  'store',
   'about',
   'products',
   'categories',
@@ -50,8 +52,24 @@ const VALID_PUBLIC_PAGES: PublicPage[] = [
   'admin-login',
 ];
 
+const STORE_CART_STORAGE_KEY = 'emd_store_cart_v1';
+
+function getInitialStoreCart(): OrderEnquiryItem[] {
+  try {
+    const raw = window.localStorage.getItem(STORE_CART_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as OrderEnquiryItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 function getInitialPageFromUrl(): PublicPage {
   try {
+    const path = window.location.pathname.toLowerCase();
+    if (path === '/admin' || path === '/admin/') return 'admin-login';
+    if (path === '/store' || path === '/emd-store') return 'store';
     const params = new URLSearchParams(window.location.search);
     const p = params.get('page') as PublicPage | null;
     if (p && VALID_PUBLIC_PAGES.includes(p)) return p;
@@ -99,6 +117,15 @@ function EmdPharmaShell() {
   const [announcements, setAnnouncements] = useState<AnnouncementItem[]>([]);
   const [loadingCatalogue, setLoadingCatalogue] = useState(true);
   const [enquiryCart, setEnquiryCart] = useState<OrderEnquiryItem[]>([]);
+  const [storeCart, setStoreCart] = useState<OrderEnquiryItem[]>(getInitialStoreCart);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORE_CART_STORAGE_KEY, JSON.stringify(storeCart));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [storeCart]);
 
   const handleChangeLang = useCallback((next: LanguageCode) => {
     setLang(next);
@@ -199,11 +226,20 @@ function EmdPharmaShell() {
     }
   }, [authReady, user, isAdmin, activePage, portalView]);
 
-  const navigatePublic = useCallback((page: PublicPage) => {
-    setPortalView('public');
-    setActivePage(page);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const navigatePublic = useCallback(
+    (page: PublicPage) => {
+      if (page === 'admin-login' && isAdmin && user) {
+        setPortalView('admin');
+        setActivePage('home');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      setPortalView('public');
+      setActivePage(page);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [isAdmin, user]
+  );
 
   const handlePrimaryHeaderCta = () => {
     if (isAdmin) {
@@ -401,20 +437,50 @@ function EmdPharmaShell() {
         siteContent={siteContent}
         lang={lang}
         onChangeLang={handleChangeLang}
+        storeCartCount={storeCart.length}
       />
 
       <div className="flex-1">
         {activePage === 'customer-login' ? (
           <AuthScreen
+            key="customer-auth"
             mode="customer"
             siteContent={siteContent}
             onBackHome={() => navigatePublic('home')}
+            onSwitchMode={(next) =>
+              navigatePublic(next === 'admin' ? 'admin-login' : 'customer-login')
+            }
+            onAuthSuccess={(target) => {
+              setPortalView(target);
+              setActivePage('home');
+            }}
           />
         ) : activePage === 'admin-login' ? (
           <AuthScreen
+            key="admin-auth"
             mode="admin"
             siteContent={siteContent}
             onBackHome={() => navigatePublic('home')}
+            onSwitchMode={(next) =>
+              navigatePublic(next === 'admin' ? 'admin-login' : 'customer-login')
+            }
+            onAuthSuccess={(target) => {
+              setPortalView(target);
+              setActivePage('home');
+            }}
+          />
+        ) : activePage === 'store' ? (
+          <EmdStorePage
+            siteContent={siteContent}
+            lang={lang}
+            categories={categories}
+            products={products}
+            loadingCatalogue={loadingCatalogue}
+            storeCart={storeCart}
+            onUpdateStoreCart={setStoreCart}
+            onNavigate={navigatePublic}
+            currentUserId={user?.uid}
+            profile={profile}
           />
         ) : (
           <PublicPages

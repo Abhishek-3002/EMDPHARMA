@@ -1226,6 +1226,8 @@ export async function fetchAllCustomers(): Promise<UserProfile[]> {
           drugLicenceDocUrl: String(data.drugLicenceDocUrl ?? ''),
           gstCertificateUrl: String(data.gstCertificateUrl ?? ''),
           creditLimit: Number(data.creditLimit ?? 0),
+          specialDiscountEnabled: Boolean(data.specialDiscountEnabled),
+          specialDiscountPercent: Number(data.specialDiscountPercent ?? 0),
           deletionRequested: Boolean(data.deletionRequested),
           adminNote: String(data.adminNote ?? ''),
           createdAt: toIsoString(data.createdAt),
@@ -1289,7 +1291,8 @@ export async function adminUpdateCustomerStatus(
   status: CustomerStatus,
   adminNote: string,
   adminEmail: string,
-  creditLimit?: number
+  creditLimit?: number,
+  specialDiscount?: { enabled: boolean; percent: number }
 ): Promise<void> {
   const path = `users/${uid}`;
   try {
@@ -1300,6 +1303,11 @@ export async function adminUpdateCustomerStatus(
     };
     if (creditLimit !== undefined && Number.isFinite(creditLimit) && creditLimit >= 0) {
       payload.creditLimit = creditLimit;
+    }
+    if (specialDiscount !== undefined) {
+      const pct = Math.max(0, Math.min(15, Number(specialDiscount.percent) || 0));
+      payload.specialDiscountEnabled = Boolean(specialDiscount.enabled && pct > 0);
+      payload.specialDiscountPercent = specialDiscount.enabled ? pct : 0;
     }
     await updateDoc(doc(db, 'users', uid), payload);
     if (status === 'APPROVED' || status === 'REJECTED') {
@@ -1321,7 +1329,7 @@ export async function adminUpdateCustomerStatus(
       `CUSTOMER_STATUS_${status}`,
       'users',
       uid,
-      `Changed customer status to ${status}.${creditLimit !== undefined ? ` Credit Limit: ₹${creditLimit}.` : ''}${adminNote ? ` Note: ${adminNote}` : ''}`
+      `Changed customer status to ${status}.${creditLimit !== undefined ? ` Credit Limit: ₹${creditLimit}.` : ''}${specialDiscount !== undefined ? ` Special Discount: ${specialDiscount.enabled ? `${specialDiscount.percent}%` : 'OFF'}.` : ''}${adminNote ? ` Note: ${adminNote}` : ''}`
     );
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, path);
@@ -1454,6 +1462,11 @@ export async function submitOrderEnquiry(input: {
   customerName: string;
   pharmacyName: string;
   customerEmail: string;
+  customerPhone?: string;
+  deliveryAddress?: string;
+  drugLicenceNumber?: string;
+  paymentMode?: string;
+  orderSource?: 'PORTAL' | 'EMD_STORE';
   items: OrderEnquiryItem[];
   notes: string;
   deliveryCity?: string;
@@ -1461,9 +1474,10 @@ export async function submitOrderEnquiry(input: {
   subtotalAmount?: number;
   taxAmount?: number;
   totalAmount?: number;
-}): Promise<{ id: string; enquiryCode: string }> {
+}): Promise<{ id: string; enquiryCode: string; createdAtIso: string }> {
   const id = randomDocId('ord');
-  const enquiryCode = generateEnquiryCode();
+  const orderSource = input.orderSource === 'EMD_STORE' ? 'EMD_STORE' : 'PORTAL';
+  const enquiryCode = generateEnquiryCode(new Date(), orderSource === 'EMD_STORE' ? 'EMD-STR' : 'EMD-ORD');
   const path = `order_enquiries/${id}`;
   const cleanItems = input.items.slice(0, 50).map((it) => ({
     productId: clamp(it.productId, 128),
@@ -1485,10 +1499,15 @@ export async function submitOrderEnquiry(input: {
   try {
     await setDoc(doc(db, 'order_enquiries', id), {
       enquiryCode,
-      customerId: clamp(input.customerId, 128),
+      customerId: clamp(input.customerId || 'EMD_STORE_GUEST', 128),
       customerName: clamp(input.customerName, 120),
       pharmacyName: clamp(input.pharmacyName, 160),
-      customerEmail: clamp(input.customerEmail, 160),
+      customerEmail: clamp(input.customerEmail || '', 160),
+      customerPhone: clamp(input.customerPhone || '', 24),
+      deliveryAddress: clamp(input.deliveryAddress || '', 400),
+      drugLicenceNumber: clamp(input.drugLicenceNumber || '', 80),
+      paymentMode: clamp(input.paymentMode || 'UPI / Bank Transfer', 40),
+      orderSource,
       items: cleanItems,
       notes: clamp(input.notes, 1000),
       quotationInfo: '',
@@ -1504,9 +1523,41 @@ export async function submitOrderEnquiry(input: {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return { id, enquiryCode };
+
+    try {
+      await setDoc(doc(db, 'order_status', enquiryCode), {
+        enquiryCode,
+        status: 'NEW',
+        deliveryCity: clamp(input.deliveryCity || 'Bikaner', 80),
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      // Non-blocking status mirror
+    }
+
+    return { id, enquiryCode, createdAtIso: new Date().toISOString() };
   } catch (err) {
     handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function trackOrderByCode(
+  rawCode: string
+): Promise<{ enquiryCode: string; status: OrderEnquiryStatus; deliveryCity: string; updatedAt: string | null } | null> {
+  const code = rawCode.trim().toUpperCase();
+  if (!/^[A-Z0-9_-]{6,40}$/.test(code)) return null;
+  try {
+    const snap = await getDoc(doc(db, 'order_status', code));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      enquiryCode: String(data.enquiryCode ?? code),
+      status: (data.status || 'NEW') as OrderEnquiryStatus,
+      deliveryCity: String(data.deliveryCity ?? ''),
+      updatedAt: toIsoString(data.updatedAt),
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -1527,6 +1578,11 @@ export async function fetchOrderEnquiries(customerId?: string): Promise<OrderEnq
           customerName: String(data.customerName ?? ''),
           pharmacyName: String(data.pharmacyName ?? ''),
           customerEmail: String(data.customerEmail ?? ''),
+          customerPhone: String(data.customerPhone ?? ''),
+          deliveryAddress: String(data.deliveryAddress ?? ''),
+          drugLicenceNumber: String(data.drugLicenceNumber ?? ''),
+          paymentMode: String(data.paymentMode ?? ''),
+          orderSource: (data.orderSource === 'EMD_STORE' ? 'EMD_STORE' : 'PORTAL') as 'PORTAL' | 'EMD_STORE',
           items: Array.isArray(data.items) ? (data.items as OrderEnquiryItem[]) : [],
           notes: String(data.notes ?? ''),
           quotationInfo: String(data.quotationInfo ?? ''),
@@ -1583,14 +1639,32 @@ export async function adminUpdateOrderEnquiry(
     }
 
     await updateDoc(doc(db, 'order_enquiries', order.id), payload);
-    await createCustomerNotification({
-      targetUserId: order.customerId,
-      type: 'ENQUIRY_UPDATE',
-      title: `Order ${order.enquiryCode} Updated (${status.replace(/_/g, ' ')})`,
-      message: quotationInfo
-        ? `Status updated to ${status.replace(/_/g, ' ')}. Note: ${quotationInfo.slice(0, 240)}`
-        : `Your wholesale order ${order.enquiryCode} is now ${status.replace(/_/g, ' ')}.`,
-    });
+    if (order.enquiryCode) {
+      try {
+        await setDoc(
+          doc(db, 'order_status', order.enquiryCode),
+          {
+            enquiryCode: order.enquiryCode,
+            status,
+            deliveryCity: clamp(order.deliveryCity || 'Bikaner', 80),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      } catch {
+        // Non-blocking status mirror update
+      }
+    }
+    if (order.customerId && order.customerId !== 'EMD_STORE_GUEST') {
+      await createCustomerNotification({
+        targetUserId: order.customerId,
+        type: 'ENQUIRY_UPDATE',
+        title: `Order ${order.enquiryCode} Updated (${status.replace(/_/g, ' ')})`,
+        message: quotationInfo
+          ? `Status updated to ${status.replace(/_/g, ' ')}. Note: ${quotationInfo.slice(0, 240)}`
+          : `Your wholesale order ${order.enquiryCode} is now ${status.replace(/_/g, ' ')}.`,
+      });
+    }
     await logAdminAction(
       adminEmail,
       'UPDATE_ORDER_ENQUIRY',
