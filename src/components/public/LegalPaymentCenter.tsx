@@ -89,7 +89,8 @@ export function AdminPolicyManager({ adminEmail, onToast }: { adminEmail:string;
       const old=policies.find(p=>p.id===selectedId);
       const nextVersion=(old?.version||0)+1;
       if(old) await addDoc(collection(db,'policy_revisions'),{policyId:selectedId,title:old.title,content:old.content,version:old.version,isPublished:old.isPublished,effectiveDate:old.effectiveDate||'',changedBy:adminEmail,createdAt:serverTimestamp()});
-      await setDoc(doc(db,'policies',selectedId),{...form,version:nextVersion,updatedBy:adminEmail,createdAt:old?undefined:serverTimestamp(),updatedAt:serverTimestamp()},{merge:true});
+      if(form.isPublished && /DRAFT|REVIEW BEFORE PUBLICATION/i.test(form.content)) throw new Error('Remove draft markers and complete legal review before publishing this policy.');
+      await setDoc(doc(db,'policies',selectedId),{...form,version:nextVersion,updatedBy:adminEmail,...(old?{}:{createdAt:serverTimestamp()}),updatedAt:serverTimestamp()},{merge:true});
       await load();onToast('Policy saved. Review legal content before publishing.','success');
     }catch(e){onToast(e instanceof Error?e.message:'Policy save failed','error');}finally{setBusy(false);}
   };
