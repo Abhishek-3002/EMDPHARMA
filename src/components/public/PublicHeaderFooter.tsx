@@ -383,6 +383,16 @@ export function PublicFooter({
                   Terms & Conditions
                 </button>
               </li>
+              <li>
+                <button type="button" onClick={() => onNavigate('policies')} className="hover:text-white transition-colors font-semibold text-[#7ee3a2]">
+                  Legal & Policies Center
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={() => onNavigate('payments')} className="hover:text-white transition-colors">
+                  Digital Payment Center
+                </button>
+              </li>
             </ul>
           </div>
         </div>
